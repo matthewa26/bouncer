@@ -1,0 +1,4 @@
+# The tree-sitter grammars are vendored upstream code, mostly generated parse tables (see each
+# folder's NOTICE.md). Marking them vendored keeps them out of GitHub's language statistics, and
+# marking them generated collapses them in diffs.
+Sources/CTreeSitter*/** linguist-vendored linguist-generated

@@ -128,8 +128,51 @@ of these settings changes the saved run's key, so the next `review` analyzes eve
 
 Declares your own pattern-based checks without writing Swift. Each entry needs an `id`, a
 `type` (only `"pattern"` is supported currently), a `pattern` (a regular expression), and a
-`message`. `severity` defaults to `warning`. A custom rule's ID can also be keyed under `rules`, to
-re-grade it or scope it by path like any built-in rule.
+`message`. `severity` defaults to `warning`. With `"codeOnly": true`, the pattern reads each line's
+code alone, with strings' contents and comments blanked, so a name mentioned in a comment doesn't match.
+A custom rule's ID can also be keyed under `rules`, to re-grade it or scope it by path like any built-in rule.
+
+### `suppressionComments`
+
+Honours another tool's suppression comments as if they were Bouncer's own (see
+<doc:Configuration#Suppressing-findings-in-code>), so a codebase that already silences a check inline
+needn't say it twice. Each entry describes one tool:
+
+- `pattern`: a regular expression matching one directive. Its `rule` named group holds the tool's
+  check names (several, separated by commas or spaces, are fine); without one, a directive covers
+  every check in `rules`. Its `scope` named group says how far the directive reaches.
+- `scope`: the reach of a directive whose `scope` group is missing or empty: `line` (the default,
+  the comment's own line), `next-line` (the next line that isn't blank), a number `n` (the comment's
+  line and the `n` lines after it), `all` (to the next `enable` match naming the check, or the end
+  of the file), or `file`.
+- `enable`: a regular expression matching a directive that switches a check back on, ending an
+  `all` scope, with an optional `rule` group.
+- `rules`: the tool's check names, each mapped to the Bouncer rule ID, or list of IDs, it stands
+  for. A check it doesn't map is ignored.
+
+curl's `checksrc` takes `/* !checksrc! disable BANNEDFUNC 1 */` for the next line and
+`/* !checksrc! disable LONGLINE all */` … `/* !checksrc! enable LONGLINE */` for a stretch:
+
+```json
+"suppressionComments": [
+  {
+    "pattern": "!checksrc! disable (?<rule>[A-Z]+)(?: (?<scope>[0-9]+|all))?",
+    "enable": "!checksrc! enable (?<rule>[A-Z]+)",
+    "scope": "1",
+    "rules": {
+      "BANNEDFUNC": "banned-function", "LONGLINE": "long-lines", "TYPEDEFSTRUCT": "c-typedef-struct",
+      "ASSIGNWITHINCONDITION": "c-assignment-in-condition", "EQUALSNULL": "c-explicit-null-comparison"
+    }
+  }
+]
+```
+
+clang-tidy's `// NOLINT(check)` and flake8's `# noqa: E501` cover their own line, so they need only
+a `pattern` and `rules`: `"NOLINT\\((?<rule>[^)]*)\\)"` and `"# noqa: (?<rule>[A-Z0-9, ]+)"`. For
+`// NOLINTNEXTLINE(check)`, add an entry with `"scope": "next-line"`. Only checksrc counts warnings
+rather than lines for `disable X 1`; Bouncer reads the number as lines. A pattern that doesn't
+compile stops the run with an error. Comments these entries describe apply wherever Bouncer's own
+do, so a finding they silence never reaches the baseline.
 
 ### `hooks`
 

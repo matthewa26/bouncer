@@ -11,29 +11,33 @@ import Foundation
 /// - `bouncer:disable-file <rules>`: the whole file.
 ///
 /// Rules are listed by ID, separated by commas or spaces. Anything after ` -- ` is a free-text reason.
+///
+/// Another tool's comments count too when `.bouncer`'s `suppressionComments` describes them (`SuppressionSyntax`).
 public struct Suppressions: Sendable {
-    /// One directive's effect: the rules it silences on a span of lines.
-    private struct Span: Sendable {
-        let rules: Set<String>
-        let lines: ClosedRange<Int>
-    }
 
     private static let directive = try? NSRegularExpression(
         pattern: #"(?://|#|--|/\*|<!--|;)\s*bouncer:(disable-file|disable-next-line|disable-line|disable|enable)\b(.*)"#
     )
     private static let ruleID = try? NSRegularExpression(pattern: #"[A-Za-z0-9][A-Za-z0-9_-]*"#)
-    private let spans: [Span]
+    private let spans: [SuppressionSpan]
 
-    /// Reads a file's directives.
+    /// Reads a file's directives, Bouncer's own and those of the other tools a repository honours.
+    ///
+    /// - Parameters:
+    ///   - file: The file.
+    ///   - syntaxes: Other tools' suppression comments to honour too.
+    public init(file: SourceFile, syntaxes: [SuppressionSyntax] = []) {
+        spans = Self.ownSpans(in: file) + syntaxes.flatMap { $0.spans(in: file) }
+    }
+
+    /// Reads a file's `bouncer:` directives.
     ///
     /// - Parameter file: The file.
-    public init(file: SourceFile) {
-        guard file.contents.contains("bouncer:") else {
-            spans = []
-            return
-        }
-        let parsed = file.lines.indices.compactMap { Self.parse(file.lines[$0], line: $0 + 1) }
-        spans = Self.spans(from: parsed, in: file)
+    /// - Returns: The spans they cover.
+    private static func ownSpans(in file: SourceFile) -> [SuppressionSpan] {
+        guard file.contents.contains("bouncer:") else { return [] }
+        let parsed = file.lines.indices.compactMap { parse(file.lines[$0], line: $0 + 1) }
+        return spans(from: parsed, in: file)
     }
 
     /// Reports whether a directive silences a rule on a line.
@@ -87,7 +91,7 @@ public struct Suppressions: Sendable {
     ///   - directives: The file's directives, in line order.
     ///   - file: The file, for its length and for finding the line after a `disable-next-line`.
     /// - Returns: The spans.
-    private static func spans(from directives: [Directive], in file: SourceFile) -> [Span] {
+    private static func spans(from directives: [Directive], in file: SourceFile) -> [SuppressionSpan] {
         directives.flatMap { spans(for: $0, among: directives, in: file) }
     }
 
@@ -98,11 +102,13 @@ public struct Suppressions: Sendable {
     ///   - directives: Every directive in the file, to find matching `enable`s and stacked directives.
     ///   - file: The file.
     /// - Returns: Its spans; an `enable` covers none.
-    private static func spans(for directive: Directive, among directives: [Directive], in file: SourceFile) -> [Span] {
+    private static func spans(
+        for directive: Directive, among directives: [Directive], in file: SourceFile
+    ) -> [SuppressionSpan] {
         switch directive.kind {
-        case "disable-line": [Span(rules: directive.rules, lines: directive.line...directive.line)]
+        case "disable-line": [SuppressionSpan(rules: directive.rules, lines: directive.line...directive.line)]
         case "disable-next-line": [nextLineSpan(after: directive, among: directives, in: file)].compactMap { $0 }
-        case "disable-file": [Span(rules: directive.rules, lines: 1...max(1, file.lines.count))]
+        case "disable-file": [SuppressionSpan(rules: directive.rules, lines: 1...max(1, file.lines.count))]
         case "disable": directive.rules.map { rangeSpan(of: $0, from: directive, to: directives, in: file) }
         default: []
         }
@@ -116,12 +122,12 @@ public struct Suppressions: Sendable {
     ///   - file: The file.
     /// - Returns: The span, or `nil` if no line follows.
     private static func nextLineSpan(after directive: Directive, among directives: [Directive],
-                                     in file: SourceFile) -> Span? {
+                                     in file: SourceFile) -> SuppressionSpan? {
         let directiveLines = Set(directives.map(\.line))
         let following = (directive.line + 1..<(file.lines.count + 1)).first { line in
             !directiveLines.contains(line) && !file.lines[line - 1].allSatisfy(\.isWhitespace)
         }
-        return following.map { Span(rules: directive.rules, lines: $0...$0) }
+        return following.map { SuppressionSpan(rules: directive.rules, lines: $0...$0) }
     }
 
     /// Covers the lines from a `disable` to the first later `enable` of one of its rules.
@@ -134,9 +140,9 @@ public struct Suppressions: Sendable {
     /// - Returns: The span.
     private static func rangeSpan(
         of rule: String, from directive: Directive, to directives: [Directive], in file: SourceFile
-    ) -> Span {
+    ) -> SuppressionSpan {
         let enable = directives.first { $0.kind == "enable" && $0.line > directive.line && $0.rules.contains(rule) }
         let end = enable.map { $0.line - 1 } ?? file.lines.count
-        return Span(rules: [rule], lines: directive.line...max(directive.line, end))
+        return SuppressionSpan(rules: [rule], lines: directive.line...max(directive.line, end))
     }
 }

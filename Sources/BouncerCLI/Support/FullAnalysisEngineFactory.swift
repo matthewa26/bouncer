@@ -18,6 +18,6 @@ enum FullAnalysisEngineFactory {
             knownAnalyzers: ConfiguredAnalyzers.known(for: resolution.merged),
             fallbackAnalyzer: ConfiguredAnalyzers.fallback(for: resolution.merged), context: context,
             project: ProjectPassFactory.make(index: walker, repoRoot: repoRoot)
-        )
+        ).honouring(resolution.merged.suppressionComments ?? [])
     }
 }

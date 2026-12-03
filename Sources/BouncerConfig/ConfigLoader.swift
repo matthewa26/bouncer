@@ -94,13 +94,17 @@ public struct ConfigLoader {
     ///
     /// - Parameter path: The file's location.
     /// - Returns: The decoded config, or `BouncerConfig.empty` if the file doesn't exist.
-    /// - Throws: If the file exists but isn't valid JSON, or `ConfigError` if a setting is out of range.
+    /// - Throws: If the file exists but isn't valid JSON, or `ConfigError` if a setting is out of range or a pattern
+    ///   doesn't compile.
     public func read(_ path: URL) throws -> BouncerConfig {
         guard fileManager.fileExists(atPath: path.path) else { return .empty }
         let data = try Data(contentsOf: path)
         let config = try JSONDecoder().decode(BouncerConfig.self, from: data)
         RuleEntryKeys.warnings(in: data, file: path.path).forEach(warn)
         if let jobs = config.jobs, jobs < 1 { throw ConfigError.invalidJobs(path: path.path, value: jobs) }
+        if let invalid = config.suppressionComments?.first(where: { !$0.isValid }) {
+            throw ConfigError.invalidSuppressionPattern(path: path.path, pattern: invalid.pattern)
+        }
         return config
     }
 

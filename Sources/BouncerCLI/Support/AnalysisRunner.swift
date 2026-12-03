@@ -156,7 +156,7 @@ struct AnalysisRunner {
             baseline: loadBaseline(),
             coverage: CoverageResolver.makeConfiguration(coverage: coverageConfig, repoRoot: repoRoot),
             project: projectIndex.map { ProjectPassFactory.make(index: $0, repoRoot: repoRoot) }, change: changeRules
-        )
+        ).honouring(mergedConfig.suppressionComments ?? [])
     }
 
     /// Loads the repo's accepted-findings baseline, if enabled and present.

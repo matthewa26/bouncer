@@ -98,6 +98,9 @@ public struct AnalysisEngine: Sendable {
     /// `nil` to analyze every file.
     public var priorRun: PriorRun?
 
+    /// Other tools' suppression comments to honour alongside Bouncer's own, from `.bouncer`'s `suppressionComments`.
+    public var suppressionSyntaxes: [SuppressionSyntax] = []
+
     /// Whether this run stamps and hashes each file and reuses `priorRun`'s findings; set by `runRecordingFiles()`.
     private var recordsFiles = false
 
@@ -218,7 +221,7 @@ public struct AnalysisEngine: Sendable {
         return unbaselined(context.keepingInScope(found), byPath)
     }
 
-    /// Drops findings the baseline accepts or a `bouncer:disable…` comment in their file switches off, recording
+    /// Drops findings the baseline accepts or a suppression comment in their file switches off, recording
     /// which of each file's own findings were dropped.
     ///
     /// - Parameters:
@@ -227,7 +230,8 @@ public struct AnalysisEngine: Sendable {
     ///   - later: The later passes' findings, already filtered by the baseline.
     /// - Returns: The reported findings, and each file's record.
     private func unsuppressed(_ analyzed: [AnalyzedFile], _ baselined: [[Bool]], _ later: [Finding]) -> Reported {
-        let index = Dictionary(analyzed.map { ($0.loaded.path, Suppressions(file: $0.file)) }) { first, _ in first }
+        let comments = analyzed.map { ($0.loaded.path, Suppressions(file: $0.file, syntaxes: suppressionSyntaxes)) }
+        let index = Dictionary(comments) { first, _ in first }
         let records = zip(analyzed, baselined).map { record($0, baselined: $1, suppressions: index) }
         let fileFindings = records.flatMap(\.reported), kept = later.filter { !isSuppressed($0, by: index) }
         let unbaselined = baselined.reduce(0) { total, file in total + file.filter { !$0 }.count }

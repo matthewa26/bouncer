@@ -59,7 +59,8 @@ struct CloneSyntax { // bouncer:disable-line too-many-fields -- one syntax per t
     private static let byLanguage: [Language: CloneSyntax] = [
         .swift: swift, .typescript: cFamily, .javascript: cFamily, .go: cFamily, .objc: cFamily, .python: python,
         .rust: rust, .php: php, .groovy: groovy, .c: cAndCPlusPlus, .cpp: cAndCPlusPlus, .bash: shell, .zsh: shell,
-        .java: CloneSyntax(lineComment: slashes, blockComment: block, quotes: groovy.quotes, tripleQuotes: true)
+        .java: CloneSyntax(lineComment: slashes, blockComment: block, quotes: groovy.quotes, tripleQuotes: true),
+        .powershell: powershell
     ]
 
     /// Looks up a language's syntax.
@@ -82,6 +83,9 @@ enum CloneDialect {
     case shell
     /// C and C++: `R"(...)"` and its prefixed spellings are raw strings, as C++ has them.
     case cpp
+    /// PowerShell: `#` opens a comment only at the start of a word, `"…"` escapes with a backtick and `'…'` with
+    /// nothing, strings may span lines, and `@"…"@` and `@'…'@` are here-strings.
+    case powershell
 }
 
 extension CloneSyntax {
@@ -440,7 +444,7 @@ extension CloneTokenizer {
     /// - Returns: Whether one opens here.
     private func opensLineComment() -> Bool {
         guard matches(syntax.lineComment, at: index) else { return false }
-        return syntax.dialect != .shell || index == 0 || Self.wordStarts.contains(bytes[index - 1])
+        return !syntax.dialect.isCommandLine || index == 0 || Self.wordStarts.contains(bytes[index - 1])
     }
 
     /// Reports whether a line break ends an unterminated string: one that isn't a backtick string, outside a shell,
@@ -451,7 +455,7 @@ extension CloneTokenizer {
     ///   - quote: The string's opening quote.
     /// - Returns: Whether the string ends here.
     private func endsAtLineBreak(_ cursor: Int, quote: UInt8) -> Bool {
-        bytes[cursor] == Byte.newline && quote != Byte.backtick && syntax.dialect != .shell
+        bytes[cursor] == Byte.newline && quote != Byte.backtick && !syntax.dialect.isCommandLine
     }
 
     /// Steps past one piece of a string's contents, where a shell's `'…'` takes no escapes (`$'…'` does).
@@ -461,6 +465,7 @@ extension CloneTokenizer {
     ///   - quote: The string's opening quote.
     /// - Returns: The position just past the piece.
     private func stringPosition(after cursor: Int, in quote: UInt8) -> Int {
+        if syntax.dialect == .powershell { return powershellStringPosition(after: cursor, in: quote) }
         let isRaw = syntax.dialect == .shell && quote == Byte.apostrophe
             && (index == 0 || bytes[index - 1] != Byte.dollar)
         return isRaw ? cursor + 1 : position(after: cursor, in: quote)
@@ -468,7 +473,7 @@ extension CloneTokenizer {
 
     /// Reads a shell heredoc's opening, or else one punctuation character.
     private mutating func readOperator() {
-        if !readHeredocStart() { readPunctuation() }
+        if !readHeredocStart() && !readHereString() { readPunctuation() }
     }
 
     /// Reads a heredoc's `<<EOF` or `<<-'EOF'` as one token, noting its delimiter so its body is skipped from the
@@ -535,6 +540,59 @@ extension CloneTokenizer {
     }
 }
 
+extension CloneSyntax {
+    /// PowerShell: `#` and `<# #>` comments, `"` and `'` strings, and here-strings.
+    static let powershell = CloneSyntax(
+        lineComment: [CloneBytes.hash], blockComment: (open: Array("<#".utf8), close: Array("#>".utf8)),
+        quotes: [CloneBytes.quote, CloneBytes.apostrophe], tripleQuotes: false, dialect: .powershell
+    )
+}
+
+extension CloneDialect {
+    /// Whether the language is a command line's, a shell's or PowerShell's: `#` opens a comment only at the start of
+    /// a word, and strings span lines.
+    var isCommandLine: Bool { self == .shell || self == .powershell }
+}
+
+/// PowerShell's strings: a backtick escapes in `"…"`, nothing does in `'…'`, and `@"…"@` and `@'…'@` here-strings run
+/// from the line after their opening to a line that starts with their closing.
+extension CloneTokenizer {
+    /// What a here-string opens with, before its quote.
+    private static let hereStringSigil = UInt8(ascii: "@")
+
+    /// Steps past one piece of a PowerShell string's contents: a backtick escape in `"…"`, or one character.
+    ///
+    /// - Parameters:
+    ///   - cursor: The piece's position.
+    ///   - quote: The string's opening quote.
+    /// - Returns: The position just past the piece.
+    private func powershellStringPosition(after cursor: Int, in quote: UInt8) -> Int {
+        quote == Byte.quote && bytes[cursor] == Byte.backtick ? cursor + Self.escapeLength : cursor + 1
+    }
+
+    /// Reads a PowerShell here-string, `@"` or `@'` at the end of a line through its closing `"@` or `'@` at the start
+    /// of a later one, as one literal.
+    ///
+    /// - Returns: Whether one starts here.
+    private mutating func readHereString() -> Bool {
+        guard syntax.dialect == .powershell, bytes[index] == Self.hereStringSigil, index + 1 < bytes.count,
+              syntax.quotes.contains(bytes[index + 1]), opensLine(after: index + 2) else { return false }
+        let start = index, startLine = line, close = [Byte.newline, bytes[index + 1], Self.hereStringSigil]
+        advance(to: end(of: close, from: index + 2))
+        emitLiteral(StableHash.value(bytes[start..<index]), line: startLine)
+        return true
+    }
+
+    /// Reports whether only blanks lie between a position and the end of its line, as after a here-string's opening.
+    ///
+    /// - Parameter position: The position.
+    /// - Returns: Whether the line ends after blanks.
+    private func opensLine(after position: Int) -> Bool {
+        let rest = bytes[position...].prefix { $0 != Byte.newline }
+        return rest.allSatisfy { $0 == Byte.space || $0 == Byte.tab || $0 == Byte.carriageReturn }
+    }
+}
+
 /// Keywords for every tokenized language, kept verbatim so structure still distinguishes code.
 ///
 /// One shared list keeps the tokenizer language-neutral; a word that's a keyword in another language
@@ -570,7 +628,7 @@ enum CloneBytes {
     static let hash = UInt8(ascii: "#"), openBracket = UInt8(ascii: "[")
     static let slash = UInt8(ascii: "/"), quote = UInt8(ascii: "\""), apostrophe = UInt8(ascii: "'")
     static let backtick = UInt8(ascii: "`")
-    static let tab = UInt8(ascii: "\t"), angle = UInt8(ascii: "<")
+    static let tab = UInt8(ascii: "\t"), angle = UInt8(ascii: "<"), carriageReturn = UInt8(ascii: "\r")
     static let openBrace = UInt8(ascii: "{"), closeBrace = UInt8(ascii: "}")
     static let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
     static let lowercaseLetters = UInt8(ascii: "a")...UInt8(ascii: "z")

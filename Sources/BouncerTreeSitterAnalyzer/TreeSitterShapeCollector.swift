@@ -131,7 +131,7 @@ final class TreeSitterShapeCollector {
     /// - Parameter node: The closure.
     /// - Returns: Whether the call's callee starts or ends with a suite callee.
     private func isSuiteBlock(_ node: Node) -> Bool {
-        let callee = node.parent?.parent?.child(byFieldName: "function").flatMap(text)
+        let callee = spec.suiteArgument.callee(of: node, text: text)
         let parts = callee?.split(separator: ".").map(String.init) ?? []
         return [parts.first, parts.last].contains { $0.map(spec.suiteCallees.contains) ?? false }
     }

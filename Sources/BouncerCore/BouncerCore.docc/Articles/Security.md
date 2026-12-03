@@ -66,7 +66,7 @@ of 192 bits or fewer.
 `go-shell-injection`, `swift-shell-injection`, `rust-shell-injection`, `objc-shell-injection`,
 `php-shell-injection`, `js-eval`, `js-raw-html`, `python-eval-exec`, `php-eval`, `template-injection`,
 `nosql-injection`, `groovy-eval`, `groovy-command-execution`, `jenkins-sh-interpolation`, `java-command-execution`,
-`c-command-injection`, `c-format-string`.
+`c-command-injection`, `c-format-string`, `powershell-command-injection`.
 
 SQL, shell, and template strings built from variables, code evaluated from strings (Groovy's `Eval` and
 `GroovyShell` included), raw HTML written into the page, unbounded C string functions, request bodies handed to
@@ -74,7 +74,8 @@ NoSQL queries, Java's `Runtime.exec` and `ProcessBuilder` given a command built 
 A credential interpolated that way is also exposed in the process list and build log, but the fix is the same
 single-quoted script, so the rule sits here. In C and C++, a `system` or `popen` command that isn't a literal, and a
 `printf`-family format that isn't one (`printf(message)`, where a `%n` in the text writes to memory), are injections
-too.
+too. So is a PowerShell command line built from strings for `cmd`, `pwsh`, or another shell, or for
+`[scriptblock]::Create`.
 
 ### A06:2025 Insecure Design
 

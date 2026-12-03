@@ -19,7 +19,8 @@ public struct HeuristicRuleRegistry: RuleRegistry {
         return TextRules.make(profile: profile) + structureRules(profile: profile)
     }
 
-    /// Builds the indentation- and regex-based stand-ins for the syntax-tree rules.
+    /// Builds the indentation- and regex-based stand-ins for the syntax-tree rules, including the text `empty-catch`
+    /// for a PowerShell file the grammar couldn't read.
     ///
     /// - Parameter profile: The language's profile.
     /// - Returns: The heuristic structure rules, each bound to `profile`.
@@ -27,7 +28,8 @@ public struct HeuristicRuleRegistry: RuleRegistry {
         [
             LongFunctionRule(profile: profile), CyclomaticComplexityRule(profile: profile),
             NamingConventionRule(profile: profile), HighCouplingRule(profile: profile),
-            SwitchOnTypeSmellRule(profile: profile), MissingDocumentationRule(profile: profile)
+            SwitchOnTypeSmellRule(profile: profile), MissingDocumentationRule(profile: profile),
+            EmptyCatchTextRule(fallbackLanguages: [.powershell])
         ]
     }
 }

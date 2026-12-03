@@ -18,11 +18,11 @@ worth fixing.
 Swift, TypeScript (`.ts`, `.mts`, `.cts`, and `.tsx` via the TSX grammar), JavaScript
 (`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, and `Jenkinsfile`s),
 Java, bash (`.sh`, `.bash`, and scripts with no extension whose `#!` line runs `sh`, `bash`, `dash`,
-or `ksh`), zsh (`.zsh`, or a `zsh` `#!` line), Objective-C (`.m`, `.mm`, and Objective-C `.h` headers), C (`.c` and C `.h` headers), and C++ (`.cpp`, `.cc`,
+or `ksh`), zsh (`.zsh`, or a `zsh` `#!` line), PowerShell (`.ps1` scripts, `.psm1` modules, and `.psd1` manifests), Objective-C (`.m`, `.mm`, and Objective-C `.h` headers), C (`.c` and C `.h` headers), and C++ (`.cpp`, `.cc`,
 `.cxx`, `.hpp`, `.hh`, and C++ `.h` headers) get most of these rules computed exactly from a real
 parse tree. In Gradle scripts and Jenkinsfiles, the closures passed to calls are configuration rather than code, so
 `long-closure` skips them, as it skips Spock blocks. Every other supported
-language (PowerShell, SQL, and anything unrecognized) gets the same checks
+language (SQL, and anything unrecognized) gets the same checks
 computed heuristically instead, from
 indentation and regular expressions rather than a real grammar. The rule IDs, defaults, and
 config keys are identical either way; only the precision of the check differs. `missing-documentation`'s
@@ -75,7 +75,7 @@ These run on every language.
 | `banned-function` | A call to a function `functions` bans, named as a whole identifier followed by `(`, outside comments and strings, not as a member (`.f(`, `->f(`, `::f(`) and not where it's declared or defined; the message names the replacement when one is given; does nothing until configured | warning | `functions`: an object mapping each banned name to its replacement (`""` for none), or a list of names; `languages`: language names or file extensions to check (all) |
 | `path-traversal` | Request input (`req.params`, `request.args`, `r.URL.Query()`, …) reaching a path join or file call, on the same line or through a variable assigned within 10 lines (OWASP A01:2025) | warning | none |
 | `logged-secret` | A log or print call that writes a password, secret, API or private key, auth token, SSN, or card number (OWASP A09:2025) | warning | none |
-| `empty-catch` (C++, PowerShell, C#/Kotlin/Dart files) | A `catch` block with nothing but whitespace inside; the parse-tree version covers Swift, TS/JS, Python, Go, PHP, Groovy, and Java (OWASP A10:2025) | warning | none |
+| `empty-catch` (C++, C#/Kotlin/Dart files, and PowerShell files the grammar can't read) | A `catch` block with nothing but whitespace inside; the parse-tree version covers Swift, TS/JS, Python, Go, PHP, Groovy, Java, and PowerShell (OWASP A10:2025) | warning | none |
 | `null-collection-return` (Swift, TS, Python, Java) | A function declared to return an optional or nullable collection (`-> [T]?`, `T[] \| null`, `Optional[List[T]]`, a Java `List`/`Map`/array) whose own body returns `nil`/`null`/`None` and never an empty one, unless its doc comment says what the null means; off unless configured | warning | none |
 | `shared-mutable-state` (Swift, Go; TS/JS and Python through `languages`) | A Swift global or `static var` outside an actor or global actor, a Go package-level `var` written by a function, a TS/JS module-level `let` reassigned in a file with async code, or a Python `global` in a threaded or asyncio file, with no lock, queue, or atomic in the file | warning | `languages` (`["swift", "go"]`) |
 | `missing-final-newline` | A non-empty file that doesn't end with a newline | warning | none |
@@ -162,7 +162,7 @@ These six come from the design-pattern and code-quality catalog taught in OSU CS
 | Rule ID | Checks | Default severity | Parameters |
 |---|---|---|---|
 | `cyclomatic-complexity` | A function's branch count (an approximation of McCabe complexity) | warning | `max` (10) |
-| `naming-convention` | A declaration's name against its language's expected pattern; a function held in an object literal's key isn't checked, since keys often follow an outside contract such as a route or API field | warning | none (patterns are built in per language) |
+| `naming-convention` | A declaration's name against its language's expected pattern; a function held in an object literal's key isn't checked, since keys often follow an outside contract such as a route or API field | warning | none (patterns are built in per language), except PowerShell's `approvedVerbs` (false) |
 | `high-coupling` | A file's import/using/require count, as a coupling proxy | warning | `maxImports` (15) |
 | `switch-on-type-smell` | A switch/match statement's branch count | warning | `maxBranches` (6) |
 | `missing-documentation` | Whether a declaration has a doc comment | warning | `scope` (`public`), see below |
@@ -208,7 +208,7 @@ envy, temporary field) and the doc-completeness rules aren't mapped for Objectiv
 | `else-after-return` | An `else` after a branch that always returns, throws, breaks, or continues | warning | none |
 | `global-mutable-state` | A stored top-level or `static var`, a top-level `let`/`var` in TS/JS, Python's `global`, a Go package `var` | warning | none |
 | `long-message-chain` | A chain of calls such as `a.b().c().d()` (Law of Demeter) | warning | `maxCalls` (5) |
-| `test-without-assertions` | A test (`test…`/`@Test` in Swift, `it`/`test` callbacks in TS/JS, `test_` in Python, `Test…` in Go) that never asserts | warning | none |
+| `test-without-assertions` | A test (`test…`/`@Test` in Swift, `it`/`test` callbacks in TS/JS, `test_` in Python, `Test…` in Go, Pester `It` blocks in PowerShell) that never asserts | warning | none |
 | `short-identifier` | A variable or parameter name shorter than the minimum, except `i`, `j`, `k`, `x`, `y`, `z`, `e`, `n`, `t`, `_`, `id`, `ok` | warning | `minLength` (2) |
 | `negated-boolean-name` | A name like `isNotReady` or `notFound` | warning | none |
 | `hungarian-notation` | A name with a type prefix, such as `strName`, `bIsOpen`, `arrItems`, `m_value` | warning | none |
@@ -418,6 +418,8 @@ mistake in that language, layered on top of the shared rules above:
 | C | `c-unsafe-string-function` | `strcpy`/`strcat`/`sprintf` (OWASP A05:2025) |
 | PowerShell | `powershell-invoke-expression` | `Invoke-Expression`/`iex` usage (OWASP A05:2025) |
 | PowerShell | `powershell-plaintext-password` | `-AsPlainText` password conversion (OWASP A07:2025) |
+| PowerShell | `powershell-command-injection` | A command line built from strings (`"…$x…"`, `+`, `-f`) handed to `cmd`, `powershell`, `pwsh`, `bash`, or `sh`, directly, with `&`, or through `Start-Process`, or a non-constant string given to `[scriptblock]::Create` or `$ExecutionContext.InvokeCommand.ExpandString` (OWASP A05:2025) |
+| PowerShell | `skipped-test` | A Pester `It`, `Describe`, or `Context` with `-Skip` or `-Pending`, or `Set-ItResult -Skipped` |
 | C++ | `cpp-raw-new-delete` | Raw `new`/`delete` instead of a smart pointer |
 | C++ | `cpp-using-namespace-std` | File-scope `using namespace std;` |
 | C, C++ | `c-command-injection` | `system`/`popen` (or `std::system`, `_popen`) given a command that isn't a string literal (OWASP A05:2025) |
@@ -647,6 +649,31 @@ looked through `!` and redirections; a bare `cd` (home) isn't flagged, and a scr
 expansion unless told to, so the parse-tree part skips `.zsh` files. Magic numbers in shell code are the ones a test
 compares or a C-style `for` bounds (`[[ $tries -gt 5 ]]`, `(( n > 99 ))`); a command's arguments (`exit 3`,
 `sleep 30`), assignments, redirections, `case` patterns, `for` lists, and `${x:0:8}` slices name theirs.
+
+PowerShell's functions are `function` and `filter` definitions, advanced ones with `[CmdletBinding()]` and a
+`param()` block included, and class methods and constructors (a constructor is measured as `new`); a script block is
+an anonymous closure, so a short `ForEach-Object { … }` or `Where-Object { … }` block is nothing while a long one is a
+`long-closure`, and Pester's `Describe`, `Context`, `It`, and setup blocks aren't measured as closures at all. `class`
+and `enum` are the types. `if` and `elseif`, each `switch` clause but `default`, the loops, `catch`, `trap`, `-and`
+and `-or`, and PowerShell 7's `&&` and `||` are the branches; `return`, `throw`, `exit`, `break`, and `continue`
+make what follows unreachable, and `empty-catch` comes from the parse tree. Locals are the variables a function
+assigns, `$script:`, `$global:`, `$env:`, and `$this.` targets aside. Comment-based help (`<# .SYNOPSIS … #>`) above a
+function, with at most one blank line between, or inside its body, or any comment directly above, documents it.
+`naming-convention` expects a `Verb-Noun` function (`Get-Item`) and PascalCase methods and types; with its
+`approvedVerbs` parameter on, a function whose verb isn't on PowerShell's approved list (`Get-Verb`) is flagged too.
+Tests are the `It` blocks in a `*.Tests.ps1` file, asserting with `Should` or `Assert-MockCalled`. Magic numbers are
+the ones a condition compares (`if ($tries -gt 5)`) or a `for` bounds; a command's arguments (`Start-Sleep -Seconds
+30`), method arguments, assignments, parameter defaults, attribute arguments, hashtable entries, `switch` clauses,
+output values, and `return` or `exit` codes name theirs. A `.psd1` manifest is a hashtable, so it parses cleanly
+and trips nothing but the text rules, such as secrets. The grammar doesn't know PowerShell 7's `?:` ternary and
+breaks only the statement around one; when more than one statement in four (counting each statement in a function's,
+script block's, or class's body) fails to parse, the file gets the heuristic checks instead, with the text
+`empty-catch`. `powershell-command-injection` reads the parse tree: a string interpolating only `$PSScriptRoot`,
+`$PSHOME`, or `$PSCommandPath`, separate arguments, and a program that isn't a shell aren't flagged, and
+`Invoke-Expression` is left to `powershell-invoke-expression`. Dot-sourcing (`. ./lib.ps1`, `. $PSScriptRoot/lib.ps1`)
+and `Import-Module` of a literal or `$PSScriptRoot`-relative path are import edges, resolved from the script's folder
+and then the repository root, a module folder to its own `.psm1` or `.psd1`; `duplicate-code` reads `#` and `<# #>`
+comments, backtick escapes, and `@"…"@` and `@'…'@` here-strings.
 
 ## C style
 
@@ -1150,6 +1177,7 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `php-shell-injection` | Passing a variable into `exec`, `system` or backticks lets shell characters in it run as extra commands, so an attacker who controls the value can run anything on the server. |
 | `php-weak-password-hash` | MD5 and SHA-1 are so fast that a stolen password table can be cracked by trying billions of guesses a second; `password_hash` uses a slow, salted algorithm made for this. |
 | `pipe-to-shell` | Piping a download straight into a shell runs whatever the server sends, unseen; if the site, its CDN or the connection is compromised, the attacker's script runs with your privileges. |
+| `powershell-command-injection` | A command line built by pasting values into a string is parsed again by the shell that runs it, so a value holding a quote, `;`, or `$( )` ends the intended command and starts one of the attacker's. |
 | `powershell-debug-leftover` | Leftover tracing, breakpoints or debug output in a PowerShell script stall unattended runs, flood logs, and can print variables, secrets included, that were only meant for debugging. |
 | `powershell-invoke-expression` | `Invoke-Expression` runs a string as code, so if any part of it comes from input, a file or a download, an attacker can run their own commands with the script's rights. |
 | `powershell-plaintext-password` | Converting a password with `-AsPlainText` usually means it sits in the script, a variable or the history in readable form, where anyone with access to the file or session can take it. |

@@ -36,6 +36,11 @@ struct FlowSpec: Sendable {
     var classDecorationTypes: Set<String> = []
     /// How to read parameters and doc comments, or `nil` to skip the doc-completeness rules.
     var documentation: DocumentationSpec?
+    /// The fields holding an `if`'s alternatives, for a grammar that splits them, such as PowerShell's `elseif_clauses`
+    /// and `else_clause`; empty reads the one alternative field.
+    var alternativeFields: [String] = []
+    /// A node wrapping an `if`'s `elif` clauses, opened to them, such as PowerShell's `elseif_clauses`.
+    var elifContainerNodeType: String?
 }
 
 /// The jumps that leave or restart a loop, and a label written on the loop itself.

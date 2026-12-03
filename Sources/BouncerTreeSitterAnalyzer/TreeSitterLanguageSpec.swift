@@ -23,6 +23,9 @@ enum DocumentationStyle: Sendable {
     /// A Groovydoc or Javadoc `/** */` comment directly above the declaration, whose annotations sit inside it, as in
     /// Groovy and Java.
     case groovydoc
+    /// PowerShell's comment-based help (`<# .SYNOPSIS … #>`) directly above the declaration or inside it, or any
+    /// comment directly above.
+    case commentBasedHelp
 }
 
 /// How a language's naming convention signals a declaration's access level.
@@ -103,6 +106,9 @@ public struct TreeSitterLanguageSpec: Sendable {
     /// The share of a file's top-level declarations that may contain a parse error before the analyzer's fallback
     /// takes the file, for a grammar without a `CDeclarationSpec`, such as zsh read with the bash grammar.
     var maxErrorShare: Double?
+    /// What counts as one declaration when measuring that share, for a grammar without a `CDeclarationSpec` whose
+    /// declarations sit inside containers, such as PowerShell's statement lists and function bodies.
+    var parseUnits: ParseUnitSpec?
 
     /// Picks the grammar for a file, honoring any per-extension override.
     ///

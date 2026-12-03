@@ -14,14 +14,18 @@ final class RobustnessRulesTests: XCTestCase {
 
     // MARK: empty-catch (text)
 
-    func testFlagsEmptyCatchInCSharpCppAndPowerShell() {
+    func testFlagsEmptyCatchInCSharpCppAndFallbackPowerShell() {
         let csharp = "try {\n  run();\n} catch (IOException e) {\n}\ntry { a(); } catch (Exception e) {}\n"
         XCTAssertEqual(lines(csharp, .other("cs"), rule: "empty-catch"), [3, 5])
         XCTAssertEqual(lines(csharp, .java, rule: "empty-catch"), [], "Java's empty-catch comes from the parse tree")
         let cpp = "try {\n  f();\n} catch (...) {\n\n}\n"
         XCTAssertTrue(lines(cpp, .cpp, rule: "empty-catch").isEmpty) // C++ gets the parse-tree rule
         let ps = "try {\n  Get-Item x\n} catch [System.IO.IOException], [System.Exception] {\n}\ntry { a } catch { }\n"
-        XCTAssertEqual(lines(ps, .powershell, rule: "empty-catch"), [3, 5])
+        XCTAssertEqual(lines(ps, .powershell, rule: "empty-catch"), [], "PowerShell's empty-catch comes from the tree")
+        let file = SourceFile(path: URL(fileURLWithPath: "/repo/a.ps1"), language: .powershell, contents: ps)
+        let fallback = EmptyCatchTextRule(fallbackLanguages: [.powershell])
+        let context = AnalysisContext(repoRoot: URL(fileURLWithPath: "/repo"), ruleSettings: [:])
+        XCTAssertEqual(fallback.evaluate(file: file, context: context).map(\.line), [3, 5], "unparsed")
         XCTAssertEqual(lines("try { x(); } catch (e: Exception) { }\n", .other("kt"), rule: "empty-catch"), [1])
     }
 

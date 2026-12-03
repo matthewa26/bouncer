@@ -117,7 +117,8 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     /// - Returns: The fallback, or `nil` to analyze the tree.
     private func fallback(for root: Node) -> LanguageAnalyzer? {
         guard let fallback, let limit = spec.cDeclarations?.maxErrorShare ?? spec.maxErrorShare else { return nil }
-        return ParseQuality.errorShare(of: root, declarations: spec.cDeclarations) > limit ? fallback : nil
+        let share = ParseQuality.errorShare(of: root, declarations: spec.cDeclarations, units: spec.parseUnits)
+        return share > limit ? fallback : nil
     }
 
     /// Parses a file with its language's grammar.

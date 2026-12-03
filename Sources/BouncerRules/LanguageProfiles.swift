@@ -133,6 +133,11 @@ public enum LanguageProfiles {
                 pattern: #"(?i:\bSet-PSDebug\s+-Trace\s+[12]\b|\$DebugPreference\s*=\s*['"]?Continue\b|"#
                     + #"\bWait-Debugger\b|\bSet-PSBreakpoint\b)|\bWrite-Host\s+["']\s*\[?(?:DEBUG|DBG)\b"#,
                 message: "Debugging left on (Set-PSDebug -Trace, $DebugPreference, a breakpoint, or a DEBUG message)."
+            ),
+            PatternRuleSpec(
+                id: "skipped-test",
+                pattern: #"(?i)^\s*(It|Describe|Context)\b.*\s-(Skip|Pending)\b|\bSet-ItResult\s+-(Skipped|Pending)\b"#,
+                message: "Skipped Pester test (-Skip, -Pending, or Set-ItResult); fix it or delete it."
             )
         ]
     )

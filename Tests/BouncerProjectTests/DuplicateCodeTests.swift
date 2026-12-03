@@ -128,6 +128,14 @@ final class DuplicateCodeTests: XCTestCase {
         XCTAssertEqual(tokens("a.groovy", "def h = a / b / c\nh /= 2").count, 12, "division, not strings")
     }
 
+    func testPowerShellCommentsStringsAndHereStrings() {
+        let text = "# note\n<# block\n#>\n$a = \"x`\"y\" + 'c:\\d' # tail\n$b = @\"\nbody \"$a\"\n\"@\n"
+            + "Write-Output $a#b\n"
+        let powershell = tokens("a.ps1", text)
+        XCTAssertEqual(powershell.map(\.line), [4, 4, 4, 4, 4, 5, 5, 5, 8, 8, 8, 8, 8, 8],
+                       "ID = LIT + LIT, ID = LIT (the here-string), then ID - ID ID # ID: a mid-word # is no comment")
+    }
+
     func testShellCommentsStringsAndHeredocs() {
         let text = "#!/bin/bash\n# note\nn=$# x=${y#pre} # trailing\necho 'a\\' \"b\nc\" $'d\\'e'\n"
             + "cat <<-'EOF' | sort\n\tbody $x \"unclosed\n\tEOF\ndone\n"

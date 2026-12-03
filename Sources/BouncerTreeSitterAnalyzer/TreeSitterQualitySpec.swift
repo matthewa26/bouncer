@@ -99,6 +99,9 @@ struct TestSpec: Sendable {
     var pathPattern: String?
     /// A child node type holding one of the function's own attributes, such as Groovy's `annotation` (`@Test`).
     var attributeChildNodeType: String?
+    /// Where a test callback sits in the call it's given to: an `arguments` list by default, or PowerShell's
+    /// `command_elements` for `It 'works' { … }`.
+    var callbackArgument = CallArgument(listNodeType: "arguments")
 }
 
 /// What scores cognitive complexity, deepens nesting, and counts as a `return`.
@@ -200,6 +203,9 @@ struct CohesionSpec: Sendable {
     /// A call naming its method in a `name` field and its receiver in `objectField`, such as Java's
     /// `method_invocation`, whose bare or receiver-qualified calls tie a method to the methods it calls.
     var selfCallNodeType: String?
+    /// For a field declaration with no name field, the child node type holding its name, such as PowerShell's
+    /// `variable` (`[int]$Count`).
+    var fieldNameNodeType: String?
 }
 
 extension TreeSitterQualitySpec {

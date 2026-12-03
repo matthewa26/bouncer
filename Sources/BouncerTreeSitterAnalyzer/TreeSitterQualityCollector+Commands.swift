@@ -35,7 +35,21 @@ extension TreeSitterQualityCollector {
         guard let index = children.firstIndex(where: { conventions.ifClauseNodeTypes.contains($0.nodeType ?? "") })
         else { return nil }
         let last = children[..<index].last { !quality.statements.hoistedNodeTypes.contains($0.nodeType ?? "") }
-        return last.map(isJumpCall) == true ? children[index] : nil
+        return last.map(endsInJump) == true ? children[index] : nil
+    }
+
+    /// Reports whether a branch ends in a jump: it is a jump command or statement, or it's a block, as PowerShell's
+    /// `if ($x) { return }` keeps its branch in, whose last statement jumps.
+    ///
+    /// - Parameter branch: The statement or block.
+    /// - Returns: Whether it always jumps.
+    private func endsInJump(_ branch: Node) -> Bool {
+        let statements = quality.statements
+        var last: Node? = branch
+        while let block = last, statements.blockNodeTypes.contains(block.nodeType ?? "") {
+            last = TreeWalk.namedChildren(block).last { !statements.hoistedNodeTypes.contains($0.nodeType ?? "") }
+        }
+        return last.map { statements.jumpNodeTypes.contains($0.nodeType ?? "") || isJumpCall($0) } ?? false
     }
 
     /// Reports whether a number is compared with a count, such as `[ "$#" -eq 3 ]`, which makes it the count expected.

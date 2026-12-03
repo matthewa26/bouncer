@@ -1,6 +1,6 @@
 # Bouncer
 
-Bouncer is a configurable coding-standards and code-smell checker for codebases in any language. It analyzes TypeScript (including TSX), JavaScript (including JSX), Swift, Objective-C, Rust, PHP, Groovy, Java, C, C++, bash, zsh, Python, and Go with real parse trees, and everything else heuristically (dedicated support for PowerShell and SQL, and a best-effort pass for any other language), all through the same dependency-injected rule engine. It runs as a Husky pre-commit hook, as an ad-hoc audit of any codebase, and as a self-check a coding agent can run after every edit.
+Bouncer is a configurable coding-standards and code-smell checker for codebases in any language. It analyzes TypeScript (including TSX), JavaScript (including JSX), Swift, Objective-C, Rust, PHP, Groovy, Java, C, C++, bash, zsh, PowerShell, Python, and Go with real parse trees, and everything else heuristically (dedicated support for SQL, and a best-effort pass for any other language), all through the same dependency-injected rule engine. It runs as a Husky pre-commit hook, as an ad-hoc audit of any codebase, and as a self-check a coding agent can run after every edit.
 
 Full documentation, including the config reference and rule catalog, is at [matthewa26.github.io/bouncer](https://matthewa26.github.io/bouncer/).
 

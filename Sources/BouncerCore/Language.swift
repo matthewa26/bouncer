@@ -11,6 +11,7 @@ public enum Language: Hashable, Sendable {
     case python
     case zsh
     case bash
+    /// PowerShell scripts, modules, and module manifests and other data files (`.ps1`, `.psm1`, `.psd1`).
     case powershell
     case typescript
     case javascript
@@ -35,7 +36,7 @@ extension Language {
     /// The language each recognized file extension maps to.
     private static let byExtension: [String: Language] = [
         "swift": .swift, "py": .python, "zsh": .zsh, "sh": .bash, "bash": .bash,
-        "ps1": .powershell, "psm1": .powershell,
+        "ps1": .powershell, "psm1": .powershell, "psd1": .powershell,
         "ts": .typescript, "tsx": .typescript, "mts": .typescript, "cts": .typescript,
         "js": .javascript, "jsx": .javascript, "mjs": .javascript, "cjs": .javascript,
         "cpp": .cpp, "cc": .cpp, "cxx": .cpp, "hpp": .cpp, "hh": .cpp,

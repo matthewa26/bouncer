@@ -187,9 +187,22 @@ extension TreeSitterSummaryBuilder {
         case .docstring: hasDocstring(node)
         case .precedingComment: hasPrecedingComment(node)
         case .jsdoc: hasPrecedingComment(declarationAnchor(of: node), prefix: "/**")
+        default: hasLanguageDocComment(node)
+        }
+    }
+
+    /// Checks a declaration for the doc comment a language reads by rules of its own: C's, Rust's, Groovydoc, or
+    /// PowerShell's comment-based help.
+    ///
+    /// - Parameter node: The function/method declaration node.
+    /// - Returns: Whether it counts as documented.
+    private func hasLanguageDocComment(_ node: Node) -> Bool {
+        switch spec.documentationStyle {
         case .cDocComment: hasCDocComment(node)
         case .rustDoc: hasRustDoc(node)
         case .groovydoc: isGroovyDocumented(node)
+        case .commentBasedHelp: hasCommentBasedHelp(node)
+        case .docstring, .precedingComment, .jsdoc: false
         }
     }
 }

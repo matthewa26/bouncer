@@ -70,9 +70,11 @@ extension TreeSitterQualityCollector {
     ///   - flow: The language's flow node types.
     /// - Returns: Its paths.
     private func ifPaths(_ node: Node, flow: FlowSpec) -> Int {
-        let field = quality.complexity.alternativeField ?? "alternative"
-        let alternatives = (0..<node.childCount).filter { node.fieldNameForChild(at: $0) == field }
+        let fields = flow.alternativeFields.isEmpty ? [quality.complexity.alternativeField ?? "alternative"]
+            : flow.alternativeFields
+        let alternatives = (0..<node.childCount).filter { fields.contains(node.fieldNameForChild(at: $0) ?? "") }
             .compactMap { node.child(at: $0) }
+            .flatMap { $0.nodeType == flow.elifContainerNodeType ? namedChildren(of: $0) : [$0] }
         let branches = [node] + alternatives.filter { $0.nodeType == flow.elifNodeType }
         let others = alternatives.filter { $0.nodeType != flow.elifNodeType }
         let taken = branches.reduce(0) { PathCount.add($0, branchPaths($1, flow: flow)) }
@@ -87,7 +89,9 @@ extension TreeSitterQualityCollector {
     ///   - flow: The language's flow node types.
     /// - Returns: Its paths.
     private func branchPaths(_ branch: Node, flow: FlowSpec) -> Int {
-        let consequence = branch.child(byFieldName: flow.consequenceField).map { paths(through: $0, flow: flow) } ?? 1
+        let block = branch.child(byFieldName: flow.consequenceField)
+            ?? namedChildren(of: branch).first { quality.statements.blockNodeTypes.contains($0.nodeType ?? "") }
+        let consequence = block.map { paths(through: $0, flow: flow) } ?? 1
         return consequence + operators(in: branch.child(byFieldName: "condition"))
     }
 

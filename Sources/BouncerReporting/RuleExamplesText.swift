@@ -2456,6 +2456,16 @@ Invoke-Expression "git checkout $Branch"
 & git checkout $Branch
 ```
 
+### `powershell-command-injection`
+
+```powershell before
+cmd /c "del /q $TempFolder"
+```
+
+```powershell after
+Remove-Item -Path $TempFolder -Recurse -Force
+```
+
 ### `powershell-plaintext-password`
 
 ```powershell before

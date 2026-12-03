@@ -19,6 +19,9 @@ struct ShapeSpec: Sendable {
     var closureNodeTypes: Set<String> = []
     /// Calls whose closure argument is a test-suite block (`describe`, `it`) or a module wrapper (`define`).
     var suiteCallees: Set<String> = []
+    /// Where a suite block sits in the call it's given to, such as PowerShell's `command_name` field and the
+    /// expressions around `Describe 'x' { … }`'s block.
+    var suiteArgument = CallArgument()
     /// Whether an immediately invoked function, `(function () { … })()`, is a module wrapper to skip.
     var skipsImmediatelyInvoked = false
     var logical: LogicalSpec?

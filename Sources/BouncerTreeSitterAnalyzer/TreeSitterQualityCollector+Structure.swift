@@ -99,8 +99,21 @@ extension TreeSitterQualityCollector {
             let holders = cohesion.fieldElementNodeType.map { element in
                 namedChildren(of: member).filter { $0.nodeType == element }
             } ?? [member]
-            return holders.compactMap { $0.child(byFieldName: field).flatMap(text) }.map(withoutSigil)
+            return holders.compactMap { fieldName(of: $0, field: field, cohesion: cohesion) }.map(withoutSigil)
         })
+    }
+
+    /// Reads a declared field's name: its name field, or the child holding it for a grammar without one.
+    ///
+    /// - Parameters:
+    ///   - holder: The field declaration, or one of its elements.
+    ///   - field: The name field.
+    ///   - cohesion: The language's cohesion node types.
+    /// - Returns: The name, or `nil`.
+    private func fieldName(of holder: Node, field: String, cohesion: CohesionSpec) -> String? {
+        let node = holder.child(byFieldName: field)
+            ?? cohesion.fieldNameNodeType.flatMap { type in namedChildren(of: holder).first { $0.nodeType == type } }
+        return node.flatMap(text)
     }
 
     /// Drops the sigil a declared field's name starts with, as PHP's `$count` is `count` in `$this->count`.

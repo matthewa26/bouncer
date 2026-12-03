@@ -11,7 +11,8 @@ final class RuleExampleSpotCheckTests: XCTestCase {
         "python": (.python, "app/example.py"), "go": (.go, "pkg/example.go"), "rust": (.rust, "src/example.rs"),
         "php": (.php, "src/Example.php"), "objc": (.objc, "Sources/Example.m"),
         "java": (.java, "src/main/java/demo/Example.java"),
-        "c": (.c, "src/example.c"), "cpp": (.cpp, "src/example.cpp"), "bash": (.bash, "scripts/example.sh")
+        "c": (.c, "src/example.c"), "cpp": (.cpp, "src/example.cpp"), "bash": (.bash, "scripts/example.sh"),
+        "powershell": (.powershell, "scripts/Example.ps1")
     ]
 
     private let checkedRules = [
@@ -25,7 +26,8 @@ final class RuleExampleSpotCheckTests: XCTestCase {
         "cpp-raw-new-delete", "cpp-using-namespace-std", "cpp-debug-print", "shell-unchecked-cd", "shell-unquoted-variable",
         "c-cpp-comment", "c-else-placement", "c-call-paren-spacing", "c-explicit-null-comparison",
         "c-assignment-in-condition", "c-one-statement-per-line", "c-operator-spacing", "c-cast-spacing",
-        "c-parenthesized-return", "c-sizeof-parens", "c-typedef-struct", "c-os-ifdef", "c-banned-format-specifier"
+        "c-parenthesized-return", "c-sizeof-parens", "c-typedef-struct", "c-os-ifdef", "c-banned-format-specifier",
+        "powershell-command-injection", "powershell-invoke-expression", "powershell-plaintext-password", "pipe-to-shell"
     ]
 
     private func reports(_ ruleID: String, in code: String, language: String) throws -> Bool {

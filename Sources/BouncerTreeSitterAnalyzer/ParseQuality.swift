@@ -17,10 +17,13 @@ enum ParseQuality {
     /// - Parameters:
     ///   - root: The parse tree's root.
     ///   - declarations: Where the grammar keeps type members, or `nil` to count top-level nodes only.
-    /// - Returns: A share from 0 to 1; 0 for a file with no declarations.
-    static func errorShare(of root: Node, declarations: CDeclarationSpec?) -> Double {
-        let units = topLevelNodes(of: root, units: declarations?.parseUnits)
-            .filter { isDeclaration($0, units: declarations?.parseUnits) }
+    ///   - units: What counts as a declaration without a `CDeclarationSpec`, or `nil` for the root's children.
+    /// - Returns: A share from 0 to 1; 0 for a file with no declarations, and 1 for a file the grammar couldn't read
+    ///   at all, whose root is an error.
+    static func errorShare(of root: Node, declarations: CDeclarationSpec?, units: ParseUnitSpec? = nil) -> Double {
+        guard root.nodeType != "ERROR" else { return 1 }
+        let parseUnits = declarations?.parseUnits ?? units
+        let units = topLevelNodes(of: root, units: parseUnits).filter { isDeclaration($0, units: parseUnits) }
             .flatMap { node in members(of: node, declarations: declarations) }
         guard !units.isEmpty else { return 0 }
         let broken = units.filter { isBroken($0, units: declarations?.parseUnits) }

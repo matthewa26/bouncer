@@ -31,7 +31,8 @@ function Install-NetworkDriver {
 
 # Waits until the internet is reachable, since every later step downloads something.
 function Wait-Network {
-    for ($i = 0; $i -lt 60; $i++) {
+    $attempts = 60
+    for ($i = 0; $i -lt $attempts; $i++) {
         if (Test-NetConnection download.swift.org -Port 443 -InformationLevel Quiet) { return }
         Start-Sleep -Seconds 5
     }
@@ -47,8 +48,9 @@ function Save-Download([string]$Url, [string]$Name) {
 
 # Runs an installer and fails unless it exits 0 or 3010 (success, reboot pending).
 function Invoke-Installer([string]$Path, [string[]]$Arguments) {
+    $rebootPending = 3010
     $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru
-    if ($process.ExitCode -notin 0, 3010) { throw "$Path exited with $($process.ExitCode)" }
+    if ($process.ExitCode -notin 0, $rebootPending) { throw "$Path exited with $($process.ExitCode)" }
 }
 
 # Installs OpenSSH Server from Microsoft's Win32-OpenSSH MSI, unless it's already there. The MSI is

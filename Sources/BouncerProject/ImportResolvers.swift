@@ -38,8 +38,9 @@ public struct ImportResolvers: Sendable {
         byExtension = resolvers
     }
 
-    /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, PHP, Groovy, shell, and C and
-    /// C++, which take over `.h` headers and hand an Objective-C header's own imports back to the Objective-C resolver.
+    /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, PHP, Groovy, shell, PowerShell,
+    /// and C and C++, which take over `.h` headers and hand an Objective-C header's own imports back to the
+    /// Objective-C resolver.
     ///
     /// - Parameters:
     ///   - paths: Every indexed file's repo-relative path.
@@ -51,10 +52,21 @@ public struct ImportResolvers: Sendable {
             (ObjCImportResolver.extensions, ObjCImportResolver(paths: paths)),
             (PHPImportResolver.extensions, PHPImportResolver(paths: paths, repoRoot: repoRoot)),
             (GroovyImportResolver.extensions, GroovyImportResolver(paths: paths, repoRoot: repoRoot)),
-            (ShellImportResolver.extensions, ShellImportResolver(paths: paths)),
             (CImportResolver.extensions, CImportResolver(paths: paths))
-        ]
+        ] + scriptResolvers(paths: paths)
         return Dictionary(shared.flatMap { extensions, resolver in extensions.map { ($0, resolver) } }) { $1 }
+    }
+
+    /// Builds the resolvers for scripts that load each other by path: shell's `source` and PowerShell's dot-sourcing
+    /// and `Import-Module`.
+    ///
+    /// - Parameter paths: Every indexed file's repo-relative path.
+    /// - Returns: Each resolver with the extensions it handles.
+    private static func scriptResolvers(paths: Set<String>) -> [([String], ImportResolver)] {
+        [
+            (ShellImportResolver.extensions, ShellImportResolver(paths: paths)),
+            (PowerShellImportResolver.extensions, PowerShellImportResolver.make(paths: paths))
+        ]
     }
 
     /// Looks up the resolver for a file.

@@ -212,10 +212,8 @@ extension TreeSitterQualityCollector {
     /// - Returns: Whether a test-defining call takes it as an argument.
     private func isTestCallback(_ node: Node, tests: TestSpec) -> Bool {
         let wrapper = node.parent.flatMap { $0.nodeType == tests.argumentNodeType ? $0 : nil }
-        guard let list = wrapper?.parent ?? node.parent, list.nodeType == "arguments", let call = list.parent else {
-            return false
-        }
-        return call.child(byFieldName: "function").flatMap(text).map(tests.callbackCallees.contains) ?? false
+        let callee = tests.callbackArgument.callee(of: wrapper ?? node, text: text)
+        return callee.map(tests.callbackCallees.contains) ?? false
     }
 
     /// Reports whether a declaration is a loop variable, such as `i` in `for (let i = 0; …)`.

@@ -6,13 +6,13 @@ import BouncerTreeSitterAnalyzer
 /// Builds the language-to-analyzer mapping every subcommand's engine uses.
 enum AnalyzerFactory {
     private static let heuristicLanguages: [Language] = [
-        .powershell, .sql
+        .sql
     ]
 
     /// Builds an analyzer for every language with dedicated support.
     ///
     /// - Returns: The real-AST analyzers (Swift, Python, Go, TS, JS, Objective-C, Rust, PHP, Groovy, Java, C, C++,
-    ///   bash, zsh), plus a heuristic one per other language.
+    ///   bash, zsh, PowerShell), plus a heuristic one per other language.
     static func makeKnownAnalyzers() -> [Language: LanguageAnalyzer] {
         var analyzers: [Language: LanguageAnalyzer] = [.swift: SwiftSyntaxAnalyzer()]
         for analyzer in makeTreeSitterAnalyzers() { analyzers[analyzer.supportedLanguage] = analyzer }
@@ -21,8 +21,8 @@ enum AnalyzerFactory {
     }
 
     /// Builds the tree-sitter analyzers. Objective-C files that fail to parse widely, as Objective-C++ does, C and C++
-    /// files built from macros the grammar can't read, and zsh files the bash grammar can't read, fall back to the
-    /// heuristic analyzer.
+    /// files built from macros the grammar can't read, zsh files the bash grammar can't read, and PowerShell files with
+    /// more than one statement in four broken fall back to the heuristic analyzer.
     ///
     /// - Returns: One analyzer per tree-sitter grammar.
     private static func makeTreeSitterAnalyzers() -> [TreeSitterAnalyzer] {
@@ -32,6 +32,7 @@ enum AnalyzerFactory {
             + [TreeSitterAnalyzer(spec: .c, fallback: HeuristicAnalyzer(language: .c))]
             + [TreeSitterAnalyzer(spec: .cpp, fallback: HeuristicAnalyzer(language: .cpp))]
             + [TreeSitterAnalyzer(spec: .zsh, fallback: HeuristicAnalyzer(language: .zsh))]
+            + [TreeSitterAnalyzer(spec: .powershell, fallback: HeuristicAnalyzer(language: .powershell))]
     }
 
     /// Builds the fallback analyzer used for any unrecognized language.

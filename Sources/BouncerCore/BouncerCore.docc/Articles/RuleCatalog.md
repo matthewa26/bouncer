@@ -641,6 +641,47 @@ expansion unless told to, so the parse-tree part skips `.zsh` files. Magic numbe
 compares or a C-style `for` bounds (`[[ $tries -gt 5 ]]`, `(( n > 99 ))`); a command's arguments (`exit 3`,
 `sleep 30`), assignments, redirections, `case` patterns, `for` lists, and `${x:0:8}` slices name theirs.
 
+## C style
+
+These enforce a strict C house style, such as a C89 code base's. Each is off unless configured, so a project turns
+on the ones its guidelines ask for (a per-path setting can limit them to some folders). They run on C files and,
+except `c-cpp-comment`, on C++ files too.
+
+| Rule ID | Checks | Default severity | Parameters |
+|---|---|---|---|
+| `c-cpp-comment` | A `//` comment in a C file; off unless configured | warning | `standard` (`c89`: every one; `c99`: only one a trailing backslash continues onto the next line) |
+| `c-else-placement` | An `else` (or `else if`) on the wrong line for its `if` block's `}`; off unless configured | warning | `style` (`same-line`, `} else`; or `new-line`, `else` below the `}`) |
+| `c-call-paren-spacing` | A space between a function's name and its `(` in a call, as in `run (x)`, or a declaration; and the space after `if`, `while`, `for`, `switch`; off unless configured | warning | `declarations` (true), `keywordParenSpace` (`any`; or `none`, `if(x)`; or `one`, `if (x)`), `keywords` (`if`, `while`, `for`, `switch`; `sizeof` may be added) |
+| `c-explicit-null-comparison` | `x == NULL`, `x != NULL`, or `NULL == x` as a condition, rather than `if(!x)` or `if(x)`; off unless configured | warning | `nullNames` (`NULL`, `nullptr`) |
+| `c-assignment-in-condition` | An assignment (`=`, `+=`, …) inside an `if`, `while`, `do … while`, or `for` condition; off unless configured | warning | `allowParenthesized` (true: `while((c = getc(f)) != EOF)` is allowed) |
+| `c-one-statement-per-line` | Two statements on one line, an unbraced body on its `if`, `else`, loop, or `do` line (`if(x) return;`), or a statement on its block's `{` line; off unless configured | warning | `allowSameLineBody` (false) |
+| `c-operator-spacing` | A binary or assignment operator, or a declaration's `=`, without a space or line break on each side, as in `a=b+1`; off unless configured | warning | `ignoredOperators` (none) |
+| `c-cast-spacing` | A space after a cast's `)`, as in `(int) x`; off unless configured | warning | `space` (`none`; or `one`, exactly one space) |
+| `c-parenthesized-return` | A `return` whose whole value is in parentheses, as in `return (x);`; off unless configured | warning | none |
+| `c-sizeof-parens` | `sizeof` of an expression without parentheses, as in `sizeof x` or `sizeof *p`; off unless configured | warning | none |
+| `c-typedef-struct` | A `typedef` naming a struct type, as in `typedef struct node node_t;`, where a style writes `struct node`; off unless configured | warning | `namedOnly` (false: an anonymous struct's typedef is flagged too) |
+| `c-os-ifdef` | An `#ifdef`, `#ifndef`, `#if`, or `#elif` testing an operating system, compiler, or CPU macro (`_WIN32`, `__APPLE__`, `__linux__`, `_MSC_VER`, …) rather than a feature macro (`HAVE_…`); off unless configured | warning | `macros` (the built-in list; `X*` matches a prefix), `extraMacros` (none), `allowedPrefixes` (none) |
+| `c-banned-format-specifier` | A listed conversion in a `printf`- or `scanf`-family format, such as `%n`; off unless configured | warning | `specifiers` (`%n`), `functions` (the `printf` and `scanf` families and `syslog`) |
+
+The C style rules read the parse tree, and the text between its nodes where the tree drops what they judge
+(whitespace and line breaks); a file that falls back to the heuristic checks isn't style-checked. Only C code is
+read, so a macro's body (`#define`) isn't checked, while code inside `#if` blocks is. `c-else-placement` skips an
+`if` whose body has no braces, and an `else` with a comment between it and the `}`. `c-call-paren-spacing` skips a
+callee or declarator in parentheses (`(*handler) (x)`), and a keyword not followed by `(` (`sizeof x`,
+`if constexpr`). `c-explicit-null-comparison` flags only a comparison whose value is tested: an `if`, `while`,
+`do`, `for`, or `?:` condition, or a parenthesized, negated, `&&`, or `||` part of one, so `return p != NULL;`
+isn't. `c-assignment-in-condition` skips a `for` loop's initializer and update. `c-one-statement-per-line`
+skips an `else if` and an empty `;` body (`while(*p++);`). `c-operator-spacing` leaves unary operators, `->` and
+`.`, a declarator's `*`, and `#include` paths alone, and checks `#if` conditions. `c-cast-spacing` skips a cast
+to a bare type name of a value starting with `-`, `+`, `*`, or `&` (`(len) - 1`), which may be a misread
+subtraction. `c-sizeof-parens` skips C++'s `sizeof...(T)`. `c-typedef-struct` skips a typedef of a pointer or
+function type built on a struct (`typedef struct node *node_ptr;`). `c-os-ifdef` reports each directive once, at
+its first listed macro, and never flags one starting with an `allowedPrefixes` entry, so `macros: ["_*", "__*"]`
+with `allowedPrefixes: ["__cplusplus", "__STDC"]` flags every reserved macro but those.
+`c-banned-format-specifier` reads a call's first string-literal argument, so a project's own wrapper
+(`log_info(ctx, "%zu", n)`) is read once `functions` names it; an entry with a length modifier (`%zu`) matches
+exactly, and one without (`%n`) matches any modifier (`%hn`).
+
 ## Project rules
 
 These look across files, using each file's imports and exports. `bouncer review` runs them;
@@ -947,6 +988,19 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `c-command-injection` | `system` and `popen` hand their whole command to a shell, so a file name or argument with a quote, `;`, or `$(…)` in it becomes shell syntax and runs whatever command its author wrote. |
 | `c-debug-print` | Debug prints left in C code clutter the program's real output, can leak internal values to users or logs, and show the code was committed in the middle of an investigation. |
 | `c-format-string` | `printf` reads its first text as instructions, so a `%s` or `%x` in text that came from outside reads the stack and a `%n` writes to memory, turning a log line into a way to leak secrets or take over the program. |
+| `c-cpp-comment` | A C89 compiler rejects line comments, so one slipped into portable C breaks the build on the oldest platform a project supports, and a line comment ending in a backslash silently swallows the next line of code. |
+| `c-else-placement` | When every if and else is laid out the same way, readers find the branches at a glance and diffs that touch one branch stay small; a mix of layouts makes each block look subtly different. |
+| `c-call-paren-spacing` | Consistent spacing lets a reader, and a plain text search for a name followed by its parenthesis, tell calls from keywords and find every call to a function. |
+| `c-explicit-null-comparison` | A style that tests pointers as truth values reads the same everywhere; mixing it with explicit comparisons makes readers stop to check whether the two forms mean something different. |
+| `c-assignment-in-condition` | An assignment inside a condition is easily misread as a comparison, and a typo of one equals sign for two compiles silently; assigning first and testing after makes the intent plain. |
+| `c-one-statement-per-line` | Two statements on a line hide the second from readers skimming the left edge, and a body on its if line is easy to miss when another statement is added below it without braces. |
+| `c-operator-spacing` | Spaces around binary operators make each operand stand out, so precedence mistakes and typos are easier to spot, and the code reads the same whoever wrote it. |
+| `c-cast-spacing` | A cast glued to its value reads as one unit, which shows exactly what is converted; a space makes it look like the cast applies to more of the expression than it does. |
+| `c-parenthesized-return` | Return is a statement, not a function call, so parentheses around the whole value add noise and make readers look for a grouping that is not there. |
+| `c-sizeof-parens` | Writing sizeof with parentheses every time reads the same for types and expressions, and avoids precedence surprises when the operand grows into a longer expression. |
+| `c-typedef-struct` | A typedef hides that a name is a struct, so readers cannot tell whether a value is copied whole or what it holds, and it adds a second name for one type to keep in sync. |
+| `c-os-ifdef` | Code that tests the operating system or compiler assumes what each platform supports and breaks on the next one; testing a feature macro set by the build checks the real capability. |
+| `c-banned-format-specifier` | Some format conversions are unsupported by older C libraries or a project's own formatter, and print garbage or crash there; %n writes to memory and is a common exploit vector. |
 | `c-gets-usage` | `gets` can't know how big its buffer is, so any longer line overwrites nearby memory; an attacker who controls the input can crash the program or take over what it runs. |
 | `c-unsafe-string-function` | `strcpy`, `strcat` and `sprintf` write until the source ends, not until the buffer is full, so oversized input overflows memory that an attacker can use to crash the program or run their own code. |
 | `change-coupling` | Two files that keep changing together without referencing each other hide a dependency: someone editing one won't know to update the other, and the mismatch surfaces later as a bug. |

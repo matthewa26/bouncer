@@ -10,6 +10,8 @@ import BouncerCore
 ///   whose format is the last argument and isn't a string literal, as in `printf(message)`: a `%n` or `%s` in the
 ///   text reads or writes memory. A format followed by its own arguments is a wrapper passing its format along, and
 ///   a macro or a translation lookup (`_("…")`, `gettext("…")`) holds a literal, so those aren't flagged.
+///
+/// The opt-in style rules (`CStyleSmells`) run in the same pass.
 struct CSmells: LanguageSmellExtractor {
     /// The commands that run a string through the shell, mapped to the argument holding it.
     private static let shellCalls: [String: Int] = ["system": 0, "popen": 0, "_popen": 0, "std::system": 0]
@@ -35,7 +37,7 @@ struct CSmells: LanguageSmellExtractor {
             guard node.nodeType == CNode.callExpression, let finding = finding(at: node, tree: tree) else { return }
             findings.append(finding)
         }
-        return findings
+        return findings + CStyleSmells.findings(in: tree)
     }
 
     /// Checks one call for a command built at runtime or a format that isn't a literal.

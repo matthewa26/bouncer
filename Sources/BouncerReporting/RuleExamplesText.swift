@@ -2963,6 +2963,177 @@ withCredentials([string(credentialsId: 'deploy-token', variable: 'TOKEN')]) {
 }
 ```
 
+## C style
+
+### `c-cpp-comment`
+
+```c before
+int retries = 3; // give up after three tries
+```
+
+```c after
+int retries = 3; /* give up after three tries */
+```
+
+### `c-else-placement`
+
+```c before
+if (ready) {
+    start();
+}
+else {
+    wait_for_input();
+}
+```
+
+```c after
+if (ready) {
+    start();
+} else {
+    wait_for_input();
+}
+```
+
+### `c-call-paren-spacing`
+
+```c before
+size_t length = strlen (name);
+```
+
+```c after
+size_t length = strlen(name);
+```
+
+### `c-explicit-null-comparison`
+
+```c before
+if (buffer != NULL) {
+    release(buffer);
+}
+```
+
+```c after
+if (buffer) {
+    release(buffer);
+}
+```
+
+### `c-assignment-in-condition`
+
+```c before
+if (fd = open_log(path)) {
+    write_header(fd);
+}
+```
+
+```c after
+fd = open_log(path);
+if (fd) {
+    write_header(fd);
+}
+```
+
+### `c-one-statement-per-line`
+
+```c before
+if (!queue) return -1;
+```
+
+```c after
+if (!queue)
+    return -1;
+```
+
+### `c-operator-spacing`
+
+```c before
+total=count*2+1;
+```
+
+```c after
+total = count * 2 + 1;
+```
+
+### `c-cast-spacing`
+
+```c before
+unsigned char low = (unsigned char) value;
+```
+
+```c after
+unsigned char low = (unsigned char)value;
+```
+
+### `c-parenthesized-return`
+
+```c before
+int width(const struct box *box) {
+    return (box->right - box->left);
+}
+```
+
+```c after
+int width(const struct box *box) {
+    return box->right - box->left;
+}
+```
+
+### `c-sizeof-parens`
+
+```c before
+memset(&state, 0, sizeof state);
+```
+
+```c after
+memset(&state, 0, sizeof(state));
+```
+
+### `c-typedef-struct`
+
+```c before
+typedef struct session {
+    int id;
+} session_t;
+
+void close_session(session_t *session);
+```
+
+```c after
+struct session {
+    int id;
+};
+
+void close_session(struct session *session);
+```
+
+### `c-os-ifdef`
+
+```c before
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
+```
+
+```c after
+#ifdef HAVE_WINSOCK2_H
+#include <winsock2.h>
+#endif
+```
+
+### `c-banned-format-specifier`
+
+```c before
+void count_bytes(const char *text, int *written) {
+    printf("%s%n", text, written);
+}
+```
+
+```c after
+void count_bytes(const char *text, int *written) {
+    *written = printf("%s", text);
+}
+```
+
 ## Project rules
 
 ### `import-cycle`

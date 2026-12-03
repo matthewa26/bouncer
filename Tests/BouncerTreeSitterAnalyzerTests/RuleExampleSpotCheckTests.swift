@@ -22,7 +22,10 @@ final class RuleExampleSpotCheckTests: XCTestCase {
         "php-debug-output", "php-loose-comparison", "objc-debug-log", "java-system-out", "java-generic-exception-catch",
         "java-print-stack-trace",
         "c-gets-usage", "c-unsafe-string-function", "c-debug-print", "c-command-injection", "c-format-string",
-        "cpp-raw-new-delete", "cpp-using-namespace-std", "cpp-debug-print", "shell-unchecked-cd", "shell-unquoted-variable"
+        "cpp-raw-new-delete", "cpp-using-namespace-std", "cpp-debug-print", "shell-unchecked-cd", "shell-unquoted-variable",
+        "c-cpp-comment", "c-else-placement", "c-call-paren-spacing", "c-explicit-null-comparison",
+        "c-assignment-in-condition", "c-one-statement-per-line", "c-operator-spacing", "c-cast-spacing",
+        "c-parenthesized-return", "c-sizeof-parens", "c-typedef-struct", "c-os-ifdef", "c-banned-format-specifier"
     ]
 
     private func reports(_ ruleID: String, in code: String, language: String) throws -> Bool {

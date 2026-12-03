@@ -37,9 +37,11 @@ public enum FixCost: String, CaseIterable, Sendable, Codable {
     /// The rule IDs at each cost, sorted within each.
     static let table: [(cost: FixCost, rules: [String])] = [
         (.mechanical, [
-            "abbreviation", "banned-function", "boolean-name-prefix", "c-command-injection", "c-debug-print",
-            "c-format-string",
-            "c-gets-usage", "c-unsafe-string-function",
+            "abbreviation", "banned-function", "boolean-name-prefix", "c-assignment-in-condition",
+            "c-banned-format-specifier", "c-call-paren-spacing", "c-cast-spacing", "c-command-injection", "c-cpp-comment",
+            "c-debug-print", "c-else-placement", "c-explicit-null-comparison", "c-format-string", "c-gets-usage",
+            "c-one-statement-per-line", "c-operator-spacing", "c-parenthesized-return", "c-sizeof-parens",
+            "c-unsafe-string-function",
             "commented-out-code", "commit-blank-line", "commit-body-wrap", "commit-email", "commit-imperative-mood",
             "commit-subject-format", "commit-subject-length", "commit-subject-period", "commit-trailers",
             "consecutive-blank-lines", "cors-credentials-any-origin", "cpp-debug-print",
@@ -76,7 +78,8 @@ public enum FixCost: String, CaseIterable, Sendable, Codable {
             "unused-parameter", "unused-private-symbol", "unused-public-symbol", "weak-crypto", "xml-external-entities"
         ]),
         (.refactor, [
-            "alternative-interfaces", "arrow-code", "boolean-parameter", "change-coupling", "class-cohesion",
+            "alternative-interfaces", "arrow-code", "boolean-parameter", "c-os-ifdef", "c-typedef-struct",
+            "change-coupling", "class-cohesion",
             "cognitive-complexity", "command-query-separation", "complexity-ratchet", "coupling-between-objects",
             "coverage-threshold", "cyclomatic-complexity", "data-class", "data-clump", "deep-inheritance",
             "deep-nesting", "dependency-inversion", "divergent-change", "duplicate-block", "duplicate-code",

@@ -384,6 +384,19 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | PHP debug output: `var_dump`, `print_r`, `dd`, `dump` (`php-debug-output`) | F | 1.3.0 |
 | ✅ | Groovy debug output in application code: `println`, `print`, `printf`, `System.out` (`groovy-debug-print`) | F | 1.5.0 |
 | ✅ | Java `printStackTrace()` left in application code, not tests (`java-print-stack-trace`) | F | 1.5.0 |
+| ✅ | C `//` comments in C89 code, or a `//` comment a backslash continues under C99 (opt-in `c-cpp-comment`) | F | 1.5.0 |
+| ✅ | C `else` placement after `}`: same line or new line (opt-in `c-else-placement`) | F | 1.5.0 |
+| ✅ | C space before a call's or declaration's `(`, and `if(`/`if (` keyword spacing (opt-in `c-call-paren-spacing`) | F | 1.5.0 |
+| ✅ | C `x != NULL`/`x == NULL` as a condition instead of a truth test (opt-in `c-explicit-null-comparison`) | F | 1.5.0 |
+| ✅ | C assignment inside an `if`/`while`/`for` condition, optionally allowing `while((c = getc(f)) != EOF)` (opt-in `c-assignment-in-condition`) | F | 1.5.0 |
+| ✅ | C two statements on a line, or a body on its `if`/loop/`{` line (opt-in `c-one-statement-per-line`) | F | 1.5.0 |
+| ✅ | C binary and assignment operators without surrounding spaces, from the parse tree (opt-in `c-operator-spacing`) | F | 1.5.0 |
+| ✅ | C space after a cast, `(int) x` (opt-in `c-cast-spacing`) | F | 1.5.0 |
+| ✅ | C `return (x);` (opt-in `c-parenthesized-return`) | F | 1.5.0 |
+| ✅ | C `sizeof x` without parentheses (opt-in `c-sizeof-parens`) | F | 1.5.0 |
+| ✅ | C `typedef struct … name;` where a style writes `struct name` (opt-in `c-typedef-struct`) | F | 1.5.0 |
+| ✅ | C `#ifdef` on an OS, compiler, or CPU macro rather than a `HAVE_…` feature macro (opt-in `c-os-ifdef`) | F | 1.5.0 |
+| ✅ | C banned `printf`/`scanf` format conversions, `%n` by default (opt-in `c-banned-format-specifier`) | F | 1.5.0 |
 
 ## 14. Process and churn (git-aware)
 

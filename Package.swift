@@ -18,7 +18,7 @@ let package = Package(
         // The Groovy grammar has no releases, so it's pinned to a commit.
         .package(url: "https://github.com/murtaza64/tree-sitter-groovy", revision: "2a6ddd558b6aa39c5b77d8db9fe9baf817486b2c"),
         // 9.17 raised its minimum to macOS 14; 9.16 still supports Bouncer's macOS 13.
-        .package(url: "https://github.com/tuist/XcodeProj", .upToNextMinor(from: "9.16.1"))
+        .package(url: "https://github.com/tuist/XcodeProj", .upToNextMinor(from: "9.17.8"))
     ],
     targets: [
         .target(name: "BouncerCore"),

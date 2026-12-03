@@ -91,7 +91,9 @@ Settings live in a JSON `.bouncer` file: `~/.bouncer` for global defaults, `<rep
   "coverage": { "enabled": true, "format": "auto", "reportPath": "coverage/lcov.info", "threshold": 80 },
   "rules": {
     "long-function": { "severity": "warning", "params": { "maxLines": 40 } },
-    "missing-documentation": { "params": { "scope": "public" } }
+    "missing-documentation": { "params": { "scope": "public" } },
+    "insecure-http-url": { "exclude": ["tests/**", "docs/**"] },
+    "magic-number": { "overrides": [{ "paths": ["tests/**"], "severity": "info" }] }
   },
   "customRules": [
     { "id": "no-print-statements", "type": "pattern", "pattern": "\\bprint\\(", "message": "Use a logger instead of print.", "severity": "warning" }
@@ -102,7 +104,7 @@ Settings live in a JSON `.bouncer` file: `~/.bouncer` for global defaults, `<rep
 }
 ```
 
-Every built-in rule can be enabled, disabled, re-severitied, and parameterized this way. Project rules, which look across files (such as `import-cycle`), cache each file's imports in `.bouncer-cache/` at the repo root; add it to your `.gitignore`. `review` also saves its result there (`last-run.json`), so the next `review` analyzes only the files that changed since; `--full` forces a fresh run, and `"output": { "saveRun": false }` or `--no-save-run` turns saving off. `--profile kirby` applies a strict, opinionated preset as the base layer beneath your own config (see below).
+Every built-in rule can be enabled, disabled, re-severitied, and parameterized this way, and scoped by path: `include` and `exclude` globs decide which files a rule runs in, and `overrides` change its severity, parameters, or `enabled` in the files their `paths` match (see [Configuration](Sources/BouncerCore/BouncerCore.docc/Articles/Configuration.md)). Project rules, which look across files (such as `import-cycle`), cache each file's imports in `.bouncer-cache/` at the repo root; add it to your `.gitignore`. `review` also saves its result there (`last-run.json`), so the next `review` analyzes only the files that changed since; `--full` forces a fresh run, and `"output": { "saveRun": false }` or `--no-save-run` turns saving off. `--profile kirby` applies a strict, opinionated preset as the base layer beneath your own config (see below).
 
 Profiles are named presets in the same format. Keep your own in `~/.bouncer-profiles/<name>.json`, or share one with your team by committing it to `<repo>/.bouncer-profiles/<name>.json`. Select one with `--profile <name>` or `"profile": "<name>"` in `.bouncer`; `bouncer profile list` shows what's available and which is the default. Profiles can't declare hooks, which belong in `.bouncer` behind the trust prompt.
 

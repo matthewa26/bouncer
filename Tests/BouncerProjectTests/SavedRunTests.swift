@@ -197,6 +197,15 @@ final class SavedRunTests: XCTestCase {
         XCTAssertNotNil(key(config).mismatch(with: elsewhere))
     }
 
+    func testAPathOverrideChangesTheKey() {
+        let plain = BouncerConfig(rules: ["long-function": RuleConfigEntry(severity: .warning)])
+        var scoped = plain
+        scoped.rules?["long-function"]?.overrides = [RuleOverrideEntry(paths: ["tests/**"], severity: .info)]
+        XCTAssertNotNil(key(plain).mismatch(with: key(scoped)))
+        scoped.rules?["long-function"] = RuleConfigEntry(severity: .warning, exclude: ["docs/**"])
+        XCTAssertNotNil(key(plain).mismatch(with: key(scoped)))
+    }
+
     // MARK: - Incremental runs
 
     func testAnUnchangedRepoReusesEveryFile() throws {

@@ -150,8 +150,9 @@ struct AnalysisRunner {
     private func makeBareEngine() -> AnalysisEngine {
         AnalysisEngine(
             fileProvider: fileProvider,
-            contentsProvider: FileSystemContentsProvider(), knownAnalyzers: AnalyzerFactory.makeKnownAnalyzers(),
-            fallbackAnalyzer: AnalyzerFactory.makeFallbackAnalyzer(),
+            contentsProvider: FileSystemContentsProvider(),
+            knownAnalyzers: ConfiguredAnalyzers.known(for: mergedConfig),
+            fallbackAnalyzer: ConfiguredAnalyzers.fallback(for: mergedConfig),
             context: AnalysisContext(repoRoot: repoRoot, ruleSettings: mergedConfig.resolvedRuleSettings()),
             baseline: loadBaseline(),
             coverage: CoverageResolver.makeConfiguration(coverage: coverageConfig, repoRoot: repoRoot),

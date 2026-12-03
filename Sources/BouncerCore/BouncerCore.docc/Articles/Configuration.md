@@ -74,11 +74,58 @@ everything else.
 Every built-in rule can be enabled, disabled, re-severitied, and parameterized here, keyed by
 its rule ID. See <doc:RuleCatalog> for the full list of IDs and their parameters.
 
+An entry can also scope its rule by path, so one repo can hold its library code to a stricter
+standard than its tests, examples, or docs:
+
+```json
+"rules": {
+  "insecure-http-url": { "exclude": ["tests/**", "docs/**"] },
+  "magic-number": { "include": ["src/**"] },
+  "long-function": {
+    "severity": "warning",
+    "overrides": [
+      { "paths": ["tests/**"], "severity": "info", "params": { "maxLines": 80 } },
+      { "paths": ["tests/fixtures/**"], "enabled": false }
+    ]
+  }
+}
+```
+
+- `include`: globs a file must match one of for the rule to run in it. Unset, the rule runs in
+  every file.
+- `exclude`: globs whose files the rule never runs in. Unlike the top-level `exclude`, the files
+  are still analyzed by every other rule.
+- `overrides`: a list of `{ "paths": [...], "enabled", "severity", "params" }`, each setting any
+  of the three in the files its `paths` globs match. Every matching override applies in order,
+  and `params` merge key by key over the rule's own, so the last matching override to set a
+  field wins.
+
+Globs are relative to the repo root and use the same syntax as the top-level `exclude`: `*`
+matches within one directory, `**` across directories, and `?` one character. `include` and
+`exclude` decide where the rule runs at all and are final, so no override switches it back on
+outside them. Within them, an override can switch a rule that's off by default on, such as an
+opt-in rule enabled only in `lib/**`.
+
+Path settings work for every kind of rule. Per-file rules, including `customRules`, see the
+settings of the file they're reading. Rules that look across files (project rules such as
+`duplicate-code`, change rules such as `complexity-ratchet`, and `coverage-threshold`) run with
+the whole-repo settings, switched on if an override switches them on anywhere, and each of
+their findings is then kept, dropped, or re-graded by the file it's reported in. For
+`duplicate-code`, that's the file holding the copy that's reported. Their `params` overrides
+don't apply, since one finding can span several files.
+
+When config layers merge (a profile, `~/.bouncer`, then the repo's `.bouncer`), a higher
+layer's `include` or `exclude` replaces a lower layer's, and its `overrides` are appended after
+the lower layer's, so they win wherever both match. A repo can therefore re-grade a path a
+profile already overrides, or clear a profile's `exclude` with `"exclude": []`. Changing any
+of these settings changes the saved run's key, so the next `review` analyzes every file again.
+
 ### `customRules`
 
 Declares your own pattern-based checks without writing Swift. Each entry needs an `id`, a
 `type` (only `"pattern"` is supported currently), a `pattern` (a regular expression), and a
-`message`. `severity` defaults to `warning`.
+`message`. `severity` defaults to `warning`. A custom rule's ID can also be keyed under `rules`, to
+re-grade it or scope it by path like any built-in rule.
 
 ### `hooks`
 
@@ -99,7 +146,8 @@ legal text rather than code. And it skips dependency lockfiles, which are genera
 `Gemfile.lock`, `poetry.lock`, `Pipfile.lock`, `uv.lock`, `Cargo.lock`, `go.sum`, `Package.resolved`,
 `packages.lock.json`, `pubspec.lock`, `mise.lock`, `flake.lock`, Terraform and OpenTofu's
 `.terraform.lock.hcl`, and the CDK's `cdk.context.json`. `exclude` is for anything else you want left
-alone, such as vendored code or other generated files.
+alone, such as vendored code or other generated files. To keep only some rules out of some paths, use a
+rule entry's own `exclude` or `include` instead (see `rules` above).
 
 ### `project`
 

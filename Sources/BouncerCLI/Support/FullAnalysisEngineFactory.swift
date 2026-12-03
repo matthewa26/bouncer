@@ -15,8 +15,8 @@ enum FullAnalysisEngineFactory {
         let context = AnalysisContext(repoRoot: repoRoot, ruleSettings: resolution.merged.resolvedRuleSettings())
         return AnalysisEngine(
             fileProvider: walker, contentsProvider: FileSystemContentsProvider(),
-            knownAnalyzers: AnalyzerFactory.makeKnownAnalyzers(),
-            fallbackAnalyzer: AnalyzerFactory.makeFallbackAnalyzer(), context: context,
+            knownAnalyzers: ConfiguredAnalyzers.known(for: resolution.merged),
+            fallbackAnalyzer: ConfiguredAnalyzers.fallback(for: resolution.merged), context: context,
             project: ProjectPassFactory.make(index: walker, repoRoot: repoRoot)
         )
     }

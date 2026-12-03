@@ -37,6 +37,15 @@ public struct Finding: Sendable, Equatable {
         self.message = message
     }
 
+    /// The same finding at another severity, as when a path override in `.bouncer` re-grades it.
+    ///
+    /// - Parameter severity: The new severity.
+    /// - Returns: The re-graded finding, its span kept.
+    public func regraded(to severity: Severity) -> Finding {
+        let copy = Finding(ruleID: ruleID, severity: severity, filePath: filePath, line: line, message: message)
+        return copy.spanning(to: endLine)
+    }
+
     /// The same finding, about the code from its line through another, such as a whole function.
     ///
     /// - Parameter endLine: The 1-indexed last line of that code; `nil`, or a line at or before `line`, leaves the

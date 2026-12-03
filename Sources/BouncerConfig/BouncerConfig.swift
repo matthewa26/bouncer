@@ -1,4 +1,5 @@
 import BouncerCore
+import BouncerRules
 
 /// The parsed, still-layered contents of a `.bouncer` file.
 ///
@@ -85,13 +86,22 @@ public struct BouncerConfig: Codable, Sendable, Equatable {
         )
     }
 
-    /// Resolves `rules` into the `[String: RuleSettings]` an `AnalysisContext` needs.
+    /// Resolves `rules` into the `[String: RuleSettings]` an `AnalysisContext` needs, with an entry for every
+    /// custom rule too, at its declared severity unless `rules` re-grades it.
     ///
     /// - Returns: Every configured rule's resolved settings.
     public func resolvedRuleSettings() -> [String: RuleSettings] {
-        Dictionary(uniqueKeysWithValues: (rules ?? [:]).map { id, entry in
-            (id, entry.resolved(defaultSeverity: RuleConfigEntry.defaultSeverities[id] ?? .warning))
+        let custom = Dictionary((customRules ?? []).map { ($0.id, $0.severity ?? .warning) }) { first, _ in first }
+        let ids = Set((rules ?? [:]).keys).union(custom.keys)
+        return Dictionary(uniqueKeysWithValues: ids.map { id in
+            let fallback = custom[id] ?? RuleConfigEntry.defaultSeverities[id] ?? .warning
+            return (id, (rules?[id] ?? RuleConfigEntry()).resolved(defaultSeverity: fallback))
         })
+    }
+
+    /// Builds the pattern rules `customRules` declares, dropping any entry that isn't a valid pattern rule.
+    public var customPatternRules: [Rule] {
+        CustomRuleFactory.makeRules(from: (customRules ?? []).compactMap { $0.patternRuleSpec() })
     }
 
     /// Merges two optional sections, keeping whichever side is present when only one is.

@@ -175,7 +175,8 @@ public struct AnalysisEngine: Sendable {
         return marks
     }
 
-    /// Runs the project pass, keeping non-baselined findings in the target files.
+    /// Runs the project pass, keeping non-baselined findings in the target files that their rules' path settings
+    /// leave in scope.
     ///
     /// - Parameter analyzed: The analyzed target files, whose facts and hashes the project pass reuses.
     /// - Returns: The project findings, or none without a project pass.
@@ -183,8 +184,9 @@ public struct AnalysisEngine: Sendable {
     private func projectFindings(for analyzed: [AnalyzedFile]) throws -> [Finding] {
         guard let project else { return [] }
         let access = projectAccess(for: analyzed)
-        let found = try project.findings(targets: Set(access.sources.keys), context: context, access: access)
-        return unbaselined(found, access.sources)
+        let targets = Set(access.sources.keys)
+        let found = try project.findings(targets: targets, context: context.forWholeProject, access: access)
+        return unbaselined(context.keepingInScope(found), access.sources)
     }
 
     /// Gives the project pass the main pass's files, facts, and hashes, and a way to read and parse the rest.
@@ -202,15 +204,18 @@ public struct AnalysisEngine: Sendable {
         return access
     }
 
-    /// Runs the change rules, keeping findings the baseline doesn't accept.
+    /// Runs the change rules, keeping findings the baseline doesn't accept and their rules' path settings leave
+    /// in scope.
     ///
     /// - Parameter files: The target files.
     /// - Returns: The change findings, or none without change rules.
     private func changeFindings(for files: [SourceFile]) -> [Finding] {
         guard let change else { return [] }
         let byPath = Dictionary(files.map { (repoPath(of: $0.path), $0) }) { first, _ in first }
-        let found = AnalysisPhase.changeRules.run(emit: onEvent) { change.findings(for: files, context: context) }
-        return unbaselined(found, byPath)
+        let found = AnalysisPhase.changeRules.run(emit: onEvent) {
+            change.findings(for: files, context: context.forWholeProject)
+        }
+        return unbaselined(context.keepingInScope(found), byPath)
     }
 
     /// Drops findings the baseline accepts or a `bouncer:disable…` comment in their file switches off, recording
@@ -343,7 +348,8 @@ public struct AnalysisEngine: Sendable {
         }
     }
 
-    /// Builds the synthetic coverage-threshold finding, if coverage is below threshold.
+    /// Builds the synthetic coverage-threshold finding, if coverage is below threshold and its rule's path settings
+    /// leave it in scope.
     ///
     /// - Parameter report: The parsed coverage report, if any.
     /// - Returns: A single finding, or an empty array.
@@ -352,6 +358,6 @@ public struct AnalysisEngine: Sendable {
         let finding = CoverageThresholdChecker.evaluate(
             report: report, threshold: coverage.threshold, repoRoot: context.repoRoot
         )
-        return finding.map { [$0] } ?? []
+        return context.keepingInScope(finding.map { [$0] } ?? [])
     }
 }

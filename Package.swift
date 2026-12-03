@@ -63,6 +63,11 @@ let package = Package(
             cSettings: [.headerSearchPath("src")]
         ),
         .target(
+            name: "CTreeSitterJava",
+            exclude: ["LICENSE", "NOTICE.md"],
+            cSettings: [.headerSearchPath("src")]
+        ),
+        .target(
             name: "CTreeSitterPHP",
             exclude: ["LICENSE", "NOTICE.md"],
             cSettings: [.headerSearchPath("php/src")]
@@ -79,6 +84,7 @@ let package = Package(
                 "CTreeSitterObjC",
                 "CTreeSitterRust",
                 "CTreeSitterPHP",
+                "CTreeSitterJava",
                 .product(name: "SwiftTreeSitter", package: "swift-tree-sitter"),
                 .product(name: "TreeSitterGo", package: "tree-sitter-go"),
                 .product(name: "TreeSitterGroovy", package: "tree-sitter-groovy")

@@ -53,7 +53,7 @@ public struct CyclomaticComplexityRule: Rule {
         let complexity = 1 + branchCount(in: block, file: file, regex: regex)
         guard complexity > max else { return nil }
         let message = "Function has an estimated cyclomatic complexity of \(complexity), over the \(max) limit."
-        return Finding(ruleID: id, severity: severity, filePath: file.path, line: block.startLine + 1, message: message)
+        return block.finding(id, severity: severity, in: file, message: message)
     }
 
     /// Measures every function block the way this rule and `LongFunctionRule` do. Blocks have no names.

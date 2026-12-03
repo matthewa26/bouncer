@@ -110,6 +110,21 @@ final class NextBatchWriterTests: XCTestCase {
         XCTAssertFalse(text.contains("11|"), text)
     }
 
+    func testAFindingThatSpansLinesShowsThemAllOrItsStartAndEndWhenLong() {
+        let file = root.appendingPathComponent("A.swift")
+        let lines = (1...100).map { "line \($0)" }
+        let short = Finding(ruleID: "long-closure", severity: .warning, filePath: file, line: 4,
+                       message: "")
+            .spanning(to: 9)
+        XCTAssertEqual(NextBatchSnippets.shownLines(short, cost: .refactor, in: lines), Array(4...9))
+        let long = Finding(ruleID: "long-function", severity: .warning, filePath: file, line: 10,
+                       message: "")
+            .spanning(to: 80)
+        let tail = SpanPreview.tailLines
+        XCTAssertEqual(NextBatchSnippets.shownLines(long, cost: .refactor, in: lines),
+                       Array(10...(9 + NextBatchSnippets.spanLimit - tail)) + Array((81 - tail)...80))
+    }
+
     func testFindsDeclarationsAcrossLanguages() {
         for declaration in ["def run(self):", "pub(crate) fn run() {", "export function run() {", "- (void)run {",
                             "@MainActor public static func run()", "func (s *Server) Run() {"] {

@@ -77,6 +77,15 @@ final class JSONReporterOWASPTests: XCTestCase {
 }
 
 extension JSONReporterOWASPTests {
+    func testAFindingThatSpansLinesCarriesItsEndLine() throws {
+        let spanning = Finding(ruleID: "long-closure", severity: .warning, filePath: URL(fileURLWithPath: "/a.swift"),
+                               line: 4, message: "Closure is long.").spanning(to: 40)
+        let json = JSONReporter().report(AnalysisResult(findings: [spanning], coverage: nil), verbosity: .normal)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let first = try XCTUnwrap((object["findings"] as? [[String: Any]])?.first)
+        XCTAssertEqual(first["endLine"] as? Int, 40)
+    }
+
     func testMappedFindingsCarryTheirOWASPCategory() {
         let result = AnalysisResult(findings: [
             finding("sql-string-building", "/repo/c.ts", 2, "SQL built by concatenation.", .warning)

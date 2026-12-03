@@ -14,10 +14,14 @@ public struct Finding: Sendable, Equatable {
     /// The 1-indexed line the finding points to.
     public let line: Int
 
+    /// The 1-indexed last line of the code the finding is about, such as the closing brace of a function that's
+    /// too long, or `nil` when the finding is about `line` alone. Always after `line` when set.
+    public private(set) var endLine: Int?
+
     /// A human-readable explanation of the violation.
     public let message: String
 
-    /// Creates a finding.
+    /// Creates a finding about one line; `spanning(to:)` extends it over the code it's about.
     ///
     /// - Parameters:
     ///   - ruleID: The identifier of the rule that produced this finding.
@@ -31,5 +35,16 @@ public struct Finding: Sendable, Equatable {
         self.filePath = filePath
         self.line = line
         self.message = message
+    }
+
+    /// The same finding, about the code from its line through another, such as a whole function.
+    ///
+    /// - Parameter endLine: The 1-indexed last line of that code; `nil`, or a line at or before `line`, leaves the
+    ///   finding about its line alone.
+    /// - Returns: The finding with its `endLine` set.
+    public func spanning(to endLine: Int?) -> Finding {
+        var copy = self
+        copy.endLine = endLine.flatMap { $0 > line ? $0 : nil }
+        return copy
     }
 }

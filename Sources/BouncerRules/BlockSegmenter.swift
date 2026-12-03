@@ -7,6 +7,19 @@ public struct LineBlock: Sendable {
     public let startLine: Int
     /// The 0-indexed last line still considered part of the block's body.
     public let endLine: Int
+
+    /// Reports the whole block, such as a function that's too long.
+    ///
+    /// - Parameters:
+    ///   - ruleID: The rule reporting it.
+    ///   - severity: The severity to report at.
+    ///   - file: The file the block is in.
+    ///   - message: Why it's reported.
+    /// - Returns: A finding on the block's first line that spans to its last.
+    public func finding(_ ruleID: String, severity: Severity, in file: SourceFile, message: String) -> Finding {
+        Finding(ruleID: ruleID, severity: severity, filePath: file.path, line: startLine + 1, message: message)
+            .spanning(to: endLine + 1)
+    }
 }
 
 /// Finds indentation-delimited blocks, such as function bodies or switch statements.

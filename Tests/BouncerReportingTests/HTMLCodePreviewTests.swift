@@ -66,6 +66,26 @@ final class HTMLCodePreviewTests: XCTestCase {
         XCTAssertEqual((data["source"] as? [String: Any])?["context"] as? Int, HTMLSourceExcerpts.radius)
     }
 
+    func testASpanningFindingEmbedsItsWholeSpanOrItsStartAndEndAndCarriesItsEndLine() throws {
+        let path = root.appendingPathComponent("a.swift")
+        let short = Finding(ruleID: "long-closure", severity: .warning, filePath: path, line: 10,
+                       message: "Closure is long.")
+            .spanning(to: 30)
+        let long = Finding(ruleID: "long-function", severity: .warning, filePath: path, line: 100,
+                       message: "Function is long.")
+            .spanning(to: 250)
+        let data = try reportData([short, long], lookups(files: ["/repo/a.swift": numbered(300)]))
+        let runs = try XCTUnwrap(chunks(data, file: 0)).map { $0.0...($0.0 + $0.1.count - 1) }
+        let (limit, tail, radius) = (HTMLSourceExcerpts.spanLimit, SpanPreview.tailLines, HTMLSourceExcerpts.radius)
+        XCTAssertEqual(runs, [(10 - radius)...(30 + radius), (100 - radius)...(100 + limit - tail - 1 + radius),
+                              (250 - tail + 1 - radius)...(250 + radius)])
+        let rows = try XCTUnwrap(data["rows"] as? [[Any]])
+        XCTAssertEqual(rows.map { $0.count }, [7, 7])
+        XCTAssertTrue(rows[0][5] is NSNull, "no fix, so the sixth element is null")
+        XCTAssertEqual(rows.map { $0[6] as? Int }, [30, 250])
+        XCTAssertEqual((data["source"] as? [String: Any])?["spanLimit"] as? Int, limit)
+    }
+
     func testMergingJoinsOverlappingAndAdjacentWindowsOnly() {
         XCTAssertEqual(HTMLSourceExcerpts.merged([8...12, 1...3, 4...5, 2...4, 14...16]), [1...5, 8...12, 14...16])
         XCTAssertEqual(HTMLSourceExcerpts.window(around: 1, count: 3), 1...3)

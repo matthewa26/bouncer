@@ -45,10 +45,15 @@ struct HTMLReportData: Encodable {
         let code: [[Chunk]?]
         /// How many lines of context the page shows above and below a finding's line, and around a quick fix.
         var context = HTMLSourceExcerpts.radius
+        /// The most lines of a finding's span the page shows before folding it to its start and end.
+        var spanLimit = HTMLSourceExcerpts.spanLimit
+        /// How many of a folded span's last lines the page shows.
+        var spanTail = SpanPreview.tailLines
     }
 
     /// One finding, encoded as `[fileIndex, line, ruleIndex, severityIndex, message]`, followed by its quick fix
-    /// as a sixth element when it has one.
+    /// as a sixth element when it has one, and by its end line as a seventh when it spans several lines (with a
+    /// `null` sixth element when it has no fix).
     struct Row: Encodable, Equatable {
         /// The finding's index into `files` and `filePaths`.
         let file: Int
@@ -62,6 +67,8 @@ struct HTMLReportData: Encodable {
         let message: String
         /// The finding's quick fix, or `nil` (and left out of the JSON) if it has none.
         let fix: Fix?
+        /// The last line of the finding's code, or `nil` (and left out of the JSON) when it's about `line` alone.
+        var endLine: Int?
 
         /// Writes the row as a JSON array.
         ///
@@ -74,7 +81,8 @@ struct HTMLReportData: Encodable {
             try container.encode(rule)
             try container.encode(severity)
             try container.encode(message)
-            if let fix { try container.encode(fix) }
+            if let fix { try container.encode(fix) } else if endLine != nil { try container.encodeNil() }
+            if let endLine { try container.encode(endLine) }
         }
     }
 
@@ -132,7 +140,8 @@ struct HTMLReportData: Encodable {
     /// - Returns: The row.
     private static func row(_ finding: Finding, file: Int, rule: Int, fix: Fix?) -> Row {
         Row(file: file, line: finding.line, rule: rule,
-            severity: severityOrder.firstIndex(of: finding.severity) ?? 0, message: finding.message, fix: fix)
+            severity: severityOrder.firstIndex(of: finding.severity) ?? 0, message: finding.message, fix: fix,
+            endLine: finding.endLine)
     }
 
     /// Looks up each rule's OWASP category, for the page's category filter and the JSON it builds.

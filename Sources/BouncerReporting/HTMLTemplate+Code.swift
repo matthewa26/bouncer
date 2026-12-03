@@ -40,6 +40,7 @@ extension HTMLTemplate {
         .line.del { background: var(--del-bg); } .line.add { background: var(--add-bg); }
         .line.del .sign::before { content: "-"; content: "-" / ""; color: var(--del-sign); }
         .line.add .sign::before { content: "+"; content: "+" / ""; color: var(--add-sign); }
+        .line.gap .text { color: var(--muted); }
         .t-k { color: var(--t-k); } .t-s { color: var(--t-s); } .t-n { color: var(--t-n); }
         .t-c { color: var(--t-c); font-style: italic; }
         .ws, .trunc { color: var(--t-c); } .trunc { font-style: italic; }
@@ -52,9 +53,9 @@ extension HTMLTemplate {
     static let codeScript = #"""
         // Code previews, rationale tooltips, and fix or example diffs. Code is untrusted: every piece of it
         // reaches the page through textContent or a text node, never as markup.
-        const FIX = 5, COLUMNS = 4, TIP_GAP = 6, TIP_DELAY = 150;
+        const FIX = 5, END = 6, COLUMNS = 4, TIP_GAP = 6, TIP_DELAY = 150;
         const TRUNCATED = "\u0000", expanded = new Set(), diffOpen = new Set();
-        const SPOKEN = { hit: "Finding line: ", del: "Removed: ", add: "Added: " };
+        const SPOKEN = { hit: "Finding line: ", del: "Removed: ", add: "Added: ", gap: "Lines skipped" };
         let tipAnchor = null, tipTimer = 0, source = null;
 
         const C_WORDS = "auto bool break case catch char class const continue default delete do double else enum "
@@ -247,10 +248,13 @@ extension HTMLTemplate {
           }
           return out;
         }
+        // A finding that spans lines shows all of them, or, past spanLimit, its start and its last spanTail lines.
         function previewRows(r) {
           if (sourceLine(r[0], r[1]) === undefined) return [];
-          const context = previews().context || 0;
-          return contextRows(r[0], r[1] - context, r[1] + context, r[1]);
+          const { context = 0, spanLimit = 0, spanTail = 0 } = previews(), end = r[END] || r[1];
+          if (!spanLimit || end - r[1] < spanLimit) return contextRows(r[0], r[1] - context, end + context, r[1]);
+          return [...contextRows(r[0], r[1] - context, r[1] + spanLimit - spanTail - 1, r[1]),
+            { kind: "gap", number: "", raw: "⋯" }, ...contextRows(r[0], end - spanTail + 1, end + context, r[1])];
         }
         function fixRows(r) {
           const [start, removed, added] = r[FIX], end = start + removed.length, context = previews().context || 0;
@@ -299,8 +303,10 @@ extension HTMLTemplate {
         function detailBody(i) {
           const r = rows[i], box = element("div", "detail-body", ""), preview = previewRows(r);
           if (why[r[2]]) box.append(element("p", "why-text", "Why it matters: " + why[r[2]]));
-          if (preview.length) box.append(codeBlock(caption("Code", " at " + files[r[0]] + ":" + r[1]),
-            grammarForPath(files[r[0]]), preview));
+          const place = files[r[0]] + ":" + r[1] + (r[END] ? "–" + r[END] : "");
+          if (preview.length) {
+            box.append(codeBlock(caption("Code", " at " + place), grammarForPath(files[r[0]]), preview));
+          }
           appendDiff(box, i);
           if (!box.childNodes.length) box.append(element("p", "note", "No code, rationale, or example to show."));
           return box;

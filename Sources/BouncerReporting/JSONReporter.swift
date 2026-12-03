@@ -7,6 +7,9 @@ private struct FindingDTO: Codable {
     let severity: String
     let filePath: String
     let line: Int
+    /// The last line of the code the finding is about, or `nil`, and left out of the JSON, when it's about `line`
+    /// alone.
+    let endLine: Int?
     let message: String
     /// The finding's OWASP Top 10 category (`"A05:2025"`), or `nil`, and left out of the JSON, for a rule that
     /// isn't mapped to one, so untagged findings serialize exactly as they did before tagging existed.
@@ -20,6 +23,7 @@ private struct FindingDTO: Codable {
         severity = finding.severity.rawValue
         filePath = finding.filePath.path
         line = finding.line
+        endLine = finding.endLine
         message = finding.message
         owasp = OWASPCategory.category(forRule: finding.ruleID)?.rawValue
     }

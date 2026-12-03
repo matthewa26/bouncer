@@ -35,11 +35,14 @@ struct SnippetBlock: Sendable, Equatable {
     var lines: [Int]
 }
 
-/// Works out which code lines to show for a cluster: a window around each finding of a mechanical rule, or the
-/// enclosing declaration's line and the finding's line for a refactor, with blocks merged where they touch.
+/// Works out which code lines to show for a cluster: the code a finding spans, such as a whole function that's too
+/// long; otherwise a window around each finding of a mechanical rule, or the enclosing declaration's line and the
+/// finding's line for a refactor, with blocks merged where they touch.
 enum NextBatchSnippets {
     /// How many lines above and below a finding a window shows.
     static let contextRadius = 1
+    /// The most lines of a finding's span shown; a longer span shows its start and its end.
+    static let spanLimit = 20
 
     /// A line that opens a declaration in most languages Bouncer reads: modifiers and attributes, then a keyword
     /// such as `func`, `def`, `fn`, `class`, or `struct`; or an Objective-C method.
@@ -60,7 +63,7 @@ enum NextBatchSnippets {
     static func blocks(_ cluster: FindingCluster, lines: [String]?) -> [SnippetBlock] {
         var blocks: [SnippetBlock] = []
         for finding in cluster.findings {
-            let shown = lines.map { shownLines(finding.line, cost: cluster.cost, in: $0) } ?? []
+            let shown = lines.map { shownLines(finding, cost: cluster.cost, in: $0) } ?? []
             if let last = blocks.last, touches(last.lines, shown) {
                 blocks[blocks.count - 1].findings.append(finding)
                 blocks[blocks.count - 1].lines = Array(Set(last.lines + shown)).sorted()
@@ -83,12 +86,16 @@ enum NextBatchSnippets {
     /// The lines to show for one finding.
     ///
     /// - Parameters:
-    ///   - line: The finding's line.
+    ///   - finding: The finding.
     ///   - cost: Its rule's fix cost.
     ///   - lines: The file's lines.
     /// - Returns: The 1-based line numbers, ascending, within the file.
-    static func shownLines(_ line: Int, cost: FixCost, in lines: [String]) -> [Int] {
+    static func shownLines(_ finding: Finding, cost: FixCost, in lines: [String]) -> [Int] {
+        let line = finding.line
         guard line >= 1, line <= lines.count else { return [] }
+        if let end = finding.endLine.map({ min($0, lines.count) }), end > line {
+            return SpanPreview.ranges(from: line, to: end, limit: spanLimit).flatMap { Array($0) }
+        }
         guard cost == .refactor else {
             return Array(max(1, line - contextRadius)...min(lines.count, line + contextRadius))
         }

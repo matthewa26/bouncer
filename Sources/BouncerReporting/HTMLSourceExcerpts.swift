@@ -7,6 +7,8 @@ import BouncerCore
 struct HTMLSourceExcerpts {
     /// How many lines the report shows above and below a finding's line, and around a quick fix.
     static let radius = 2
+    /// The most lines of a finding's span the report embeds; a longer span shows its start and its end.
+    static let spanLimit = 60
     /// The longest line the report embeds, in characters; a longer line is cut there and marked.
     static let maxLineLength = 240
     /// Ends a line that was cut at `maxLineLength`, so the page can mark it. It never occurs in source text.
@@ -61,7 +63,7 @@ struct HTMLSourceExcerpts {
             let fix = lookups.fix(finding, lines)
             fixes[index] = fix.map { HTMLReportData.Fix($0, display: Self.display) }
             let fixWindow = fix.flatMap { Self.window(of: $0, count: count) }
-            ranges += [Self.window(around: finding.line, count: count), fixWindow].compactMap { $0 }
+            ranges += Self.windows(of: finding, count: count) + [fixWindow].compactMap { $0 }
         }
         return ranges
     }
@@ -96,6 +98,21 @@ struct HTMLSourceExcerpts {
     static func window(around line: Int, count: Int) -> ClosedRange<Int>? {
         guard line >= 1, line <= count else { return nil }
         return max(1, line - radius)...min(count, line + radius)
+    }
+
+    /// The lines shown for a finding: a window around its line, or, for one that spans several lines, the span
+    /// (its start and end, when it's over `spanLimit`) with the window's context above and below.
+    ///
+    /// - Parameters:
+    ///   - finding: The finding.
+    ///   - count: The number of lines in the file.
+    /// - Returns: The windows, none if the line isn't in the file.
+    static func windows(of finding: Finding, count: Int) -> [ClosedRange<Int>] {
+        guard let window = window(around: finding.line, count: count) else { return [] }
+        guard let end = finding.endLine.map({ min($0, count) }), end > finding.line else { return [window] }
+        return SpanPreview.ranges(from: finding.line, to: end, limit: spanLimit).map {
+            max(1, $0.lowerBound - radius)...min(count, $0.upperBound + radius)
+        }
     }
 
     /// The lines a quick fix replaces, with the context shown around them.

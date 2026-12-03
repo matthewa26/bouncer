@@ -42,7 +42,7 @@ public struct RuleSettings: Sendable, Equatable {
     public func at(_ path: String) -> RuleSettings {
         guard !scope.isEverywhere else { return self }
         let unscoped = RuleSettings(enabled: enabled, severity: severity, parameters: parameters)
-        guard scope.admits(path) else { return unscoped.with(enabled: false) }
+        guard scope.admits(path) else { return unscoped.switchedOff }
         return scope.overrides(at: path).reduce(unscoped) { $0.applying($1) }
     }
 
@@ -50,15 +50,17 @@ public struct RuleSettings: Sendable, Equatable {
     /// override switches it on anywhere, since its findings are filtered by their files' paths afterwards.
     public var anywhere: RuleSettings {
         guard !enabled, scope.enablesSomewhere else { return self }
-        return with(enabled: true)
+        return switchedOn
     }
 
-    /// These settings with `enabled` replaced.
-    ///
-    /// - Parameter enabled: Whether the rule runs.
-    /// - Returns: The changed settings, scope kept.
-    private func with(enabled: Bool) -> RuleSettings {
-        RuleSettings(enabled: enabled, severity: severity, parameters: parameters, scope: scope)
+    /// These settings with the rule switched on, scope kept.
+    private var switchedOn: RuleSettings {
+        RuleSettings(enabled: true, severity: severity, parameters: parameters, scope: scope)
+    }
+
+    /// These settings with the rule switched off, scope kept.
+    private var switchedOff: RuleSettings {
+        RuleSettings(enabled: false, severity: severity, parameters: parameters, scope: scope)
     }
 
     /// These settings with one override's fields applied over them.

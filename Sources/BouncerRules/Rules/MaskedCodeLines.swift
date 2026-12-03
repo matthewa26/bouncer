@@ -45,6 +45,17 @@ struct MaskedCodeLines {
         return cuts.min().map { String(line[..<$0]) } ?? line
     }
 
+    /// Reports how a character changes bracket depth.
+    ///
+    /// - Parameters:
+    ///   - character: The character.
+    ///   - opening: The brackets that open, such as `"(["`.
+    ///   - closing: The brackets that close, such as `")]"`.
+    /// - Returns: 1 for an opening bracket, -1 for a closing one, and 0 otherwise.
+    static func depthChange(of character: Character, opening: String, closing: String) -> Int {
+        (opening.contains(character) ? 1 : 0) - (closing.contains(character) ? 1 : 0)
+    }
+
     /// Finds the first line after one that holds code.
     ///
     /// - Parameter index: The 0-based line to start after.
@@ -83,14 +94,26 @@ struct BlockCommentMasker {
         guard let open, let close else { return line }
         var characters = Array(line), from = 0
         while let start = isInside ? .some(from) : Self.find(open, in: characters, from: from) {
-            let searchFrom = start + (isInside ? 0 : open.count)
-            let end = Self.find(close, in: characters, from: searchFrom).map { $0 + close.count }
-            isInside = end == nil
-            from = end ?? characters.count
+            from = commentEnd(in: characters, start: start, open: open, close: close)
             characters.replaceSubrange(start..<from, with: repeatElement(" ", count: from - start))
             if isInside { break }
         }
         return String(characters)
+    }
+
+    /// Finds where the comment starting at an offset ends, noting whether it runs past the line.
+    ///
+    /// - Parameters:
+    ///   - characters: The line's characters.
+    ///   - start: Where the comment, or the part of it on this line, starts.
+    ///   - open: The block-comment opener.
+    ///   - close: The block-comment closer.
+    /// - Returns: The offset just past its closer, or the line's length when it stays open.
+    private mutating func commentEnd(in characters: [Character], start: Int, open: String, close: String) -> Int {
+        let searchFrom = start + (isInside ? 0 : open.count)
+        let end = Self.find(close, in: characters, from: searchFrom).map { $0 + close.count }
+        isInside = end == nil
+        return end ?? characters.count
     }
 
     /// Finds a marker in a line.

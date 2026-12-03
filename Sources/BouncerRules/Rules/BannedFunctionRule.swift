@@ -13,18 +13,8 @@ import BouncerCore
 public struct BannedFunctionRule: Rule {
     public static let ruleID = "banned-function"
     public let id = BannedFunctionRule.ruleID
-    private let profile: LanguageProfile
 
-    /// Creates the rule for one language.
-    ///
-    /// - Parameter profile: The language's profile, for its comment syntax.
-    public init(profile: LanguageProfile) {
-        self.profile = profile
-    }
-
-    /// Flags every call to a banned function.
-    ///
-    /// Runs only when `.bouncer` enables it explicitly.
+    /// Flags every call to a banned function, in files `.bouncer` enables it for.
     ///
     /// - Parameters:
     ///   - file: The file to scan.
@@ -35,11 +25,9 @@ public struct BannedFunctionRule: Rule {
               let banned = BannedCalls(functions: settings.parameters.stringMap("functions", default: [:])) else {
             return []
         }
-        let code = MaskedCodeLines(file: file, profile: profile)
+        let code = MaskedCodeLines(file: file, profile: LanguageProfiles.profile(for: file.language))
         return code.lines.indices.flatMap { index in
-            banned.names(calledOn: index, in: code).map { name in
-                SourceText.finding(id, settings, file, index, banned.message(name))
-            }
+            banned.messages(calledOn: index, in: code).map { SourceText.finding(id, settings, file, index, $0) }
         }
     }
 
@@ -87,23 +75,34 @@ struct BannedCalls {
         pattern = TextMatching.regex(#"(?<![\w$@])("# + names.joined(separator: "|") + #")\s*\("#)
     }
 
-    /// Lists the banned functions a line calls.
+    /// Describes each banned call on a line.
     ///
     /// - Parameters:
     ///   - index: The line's 0-based index.
     ///   - code: The file's masked code lines.
-    /// - Returns: Each banned name called on the line, once per call, in order.
-    func names(calledOn index: Int, in code: MaskedCodeLines) -> [String] {
+    /// - Returns: One message per banned call on the line, in order.
+    func messages(calledOn index: Int, in code: MaskedCodeLines) -> [String] {
         guard let line = code.lines[index], let pattern else { return [] }
         let matches = pattern.matches(in: line, range: NSRange(line.startIndex..., in: line))
-        return matches.compactMap { match in
-            guard let name = Range(match.range(at: 1), in: line), let whole = Range(match.range, in: line) else {
-                return nil
-            }
-            let arguments = line[whole.upperBound...]
-            let site = CallSite(code: code, index: index, prefix: line[..<name.lowerBound], arguments: arguments)
-            return site.isCall ? String(line[name]) : nil
+        return matches.compactMap { calledName($0, in: line, at: index, code: code).map(message) }
+    }
+
+    /// Reads one match as a call, if it is one.
+    ///
+    /// - Parameters:
+    ///   - match: The pattern's match: the name, then `(`.
+    ///   - line: The line's masked code.
+    ///   - index: The line's 0-based index.
+    ///   - code: The file's masked code lines.
+    /// - Returns: The banned name, or `nil` when the match is a member, declaration, or definition.
+    private func calledName(_ match: NSTextCheckingResult, in line: String, at index: Int,
+                            code: MaskedCodeLines) -> String? {
+        guard let name = Range(match.range(at: 1), in: line), let whole = Range(match.range, in: line) else {
+            return nil
         }
+        let arguments = line[whole.upperBound...]
+        let site = CallSite(code: code, index: index, prefix: line[..<name.lowerBound], arguments: arguments)
+        return site.isCall ? String(line[name]) : nil
     }
 
     /// Describes a banned call, naming the replacement when there is one.

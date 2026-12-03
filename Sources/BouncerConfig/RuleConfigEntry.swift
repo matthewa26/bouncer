@@ -17,20 +17,23 @@ public struct RuleConfigEntry: Codable, Sendable, Equatable {
     /// Path-specific changes to the rule's settings, applied in order.
     public var overrides: [RuleOverrideEntry]?
 
-    /// Creates a rule config entry.
+    /// Creates a rule config entry that applies everywhere.
     ///
     /// - Parameters:
     ///   - enabled: Whether the rule should run.
     ///   - severity: The severity to report findings at.
     ///   - params: The rule's tunable thresholds.
+    public init(enabled: Bool? = nil, severity: Severity? = nil, params: [String: RuleParamValue]? = nil) {
+        (self.enabled, self.severity, self.params) = (enabled, severity, params)
+    }
+
+    /// Creates a rule config entry that only scopes the rule by path, leaving the rest to other layers.
+    ///
+    /// - Parameters:
     ///   - include: Globs of the files the rule runs in; `nil` for every file.
     ///   - exclude: Globs of the files the rule never runs in.
     ///   - overrides: Path-specific changes to the rule's settings, applied in order.
-    public init(
-        enabled: Bool? = nil, severity: Severity? = nil, params: [String: RuleParamValue]? = nil,
-        include: [String]? = nil, exclude: [String]? = nil, overrides: [RuleOverrideEntry]? = nil
-    ) {
-        (self.enabled, self.severity, self.params) = (enabled, severity, params)
+    public init(include: [String]?, exclude: [String]?, overrides: [RuleOverrideEntry]?) {
         (self.include, self.exclude, self.overrides) = (include, exclude, overrides)
     }
 
@@ -60,11 +63,12 @@ public struct RuleConfigEntry: Codable, Sendable, Equatable {
     /// - Parameter other: The entry whose fields take precedence.
     /// - Returns: The merged entry.
     public func merging(_ other: RuleConfigEntry) -> RuleConfigEntry {
-        RuleConfigEntry(
-            enabled: other.enabled ?? enabled, severity: other.severity ?? severity, params: mergedParams(with: other),
-            include: other.include ?? include, exclude: other.exclude ?? exclude,
-            overrides: other.overrides.map { (overrides ?? []) + $0 } ?? overrides
+        var merged = RuleConfigEntry(
+            enabled: other.enabled ?? enabled, severity: other.severity ?? severity, params: mergedParams(with: other)
         )
+        (merged.include, merged.exclude) = (other.include ?? include, other.exclude ?? exclude)
+        merged.overrides = other.overrides.map { (overrides ?? []) + $0 } ?? overrides
+        return merged
     }
 
     /// Merges this entry's `params` with another's, preferring the other's on key collision.
@@ -105,12 +109,28 @@ public enum RuleParamValue: Codable, Sendable, Equatable {
     /// - Throws: If the value isn't a bool, int, double, string, string array, or object of strings.
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        if let value = try? container.decode(Bool.self) { self = .bool(value); return }
-        if let value = try? container.decode(Int.self) { self = .int(value); return }
-        if let value = try? container.decode(Double.self) { self = .double(value); return }
-        if let value = try? container.decode(String.self) { self = .string(value); return }
-        if let value = try? container.decode([String].self) { self = .stringList(value); return }
-        self = .stringMap(try container.decode([String: String].self))
+        self = try Self.scalar(in: container) ?? Self.collection(in: container)
+    }
+
+    /// Decodes a JSON scalar, trying the narrowest type first.
+    ///
+    /// - Parameter container: The container holding the value.
+    /// - Returns: The scalar, or `nil` if the value isn't one.
+    private static func scalar(in container: SingleValueDecodingContainer) -> RuleParamValue? {
+        if let value = try? container.decode(Bool.self) { return .bool(value) }
+        if let value = try? container.decode(Int.self) { return .int(value) }
+        if let value = try? container.decode(Double.self) { return .double(value) }
+        return (try? container.decode(String.self)).map(RuleParamValue.string)
+    }
+
+    /// Decodes a JSON string array or object of strings.
+    ///
+    /// - Parameter container: The container holding the value.
+    /// - Returns: The list or map.
+    /// - Throws: If the value is neither.
+    private static func collection(in container: SingleValueDecodingContainer) throws -> RuleParamValue {
+        if let value = try? container.decode([String].self) { return .stringList(value) }
+        return .stringMap(try container.decode([String: String].self))
     }
 
     /// Encodes this value as its underlying JSON scalar, string array, or object.
@@ -119,13 +139,18 @@ public enum RuleParamValue: Codable, Sendable, Equatable {
     /// - Throws: If the encoder rejects the value.
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
+        try container.encode(underlyingValue)
+    }
+
+    /// The JSON value this case wraps.
+    private var underlyingValue: any Encodable {
         switch self {
-        case .string(let value): try container.encode(value)
-        case .int(let value): try container.encode(value)
-        case .double(let value): try container.encode(value)
-        case .bool(let value): try container.encode(value)
-        case .stringList(let value): try container.encode(value)
-        case .stringMap(let value): try container.encode(value)
+        case .string(let value): return value
+        case .int(let value): return value
+        case .double(let value): return value
+        case .bool(let value): return value
+        case .stringList(let value): return value
+        case .stringMap(let value): return value
         }
     }
 }

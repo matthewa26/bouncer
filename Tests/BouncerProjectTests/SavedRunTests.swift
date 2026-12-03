@@ -202,7 +202,7 @@ final class SavedRunTests: XCTestCase {
         var scoped = plain
         scoped.rules?["long-function"]?.overrides = [RuleOverrideEntry(paths: ["tests/**"], severity: .info)]
         XCTAssertNotNil(key(plain).mismatch(with: key(scoped)))
-        scoped.rules?["long-function"] = RuleConfigEntry(severity: .warning, exclude: ["docs/**"])
+        scoped.rules?["long-function"] = RuleConfigEntry(include: nil, exclude: ["docs/**"], overrides: nil)
         XCTAssertNotNil(key(plain).mismatch(with: key(scoped)))
     }
 

@@ -36,15 +36,23 @@ public struct InconsistentIndentRule: Rule {
         let settings = context.settings(for: id)
         guard settings.enabled, file.language != .go, file.language != .sql,
               let syntax = CommentSyntax(language: file.language, profile: profile) else { return [] }
-        let blocks = BlockSteps(file: file, syntax: syntax)
-        let width = settings.parameters.int("width", default: 0)
+        let (blocks, width) = (BlockSteps(file: file, syntax: syntax), settings.parameters.int("width", default: 0))
         guard width > 0 else { return mixedWidthFindings(blocks.steps(), file: file, settings: settings) }
         return blocks.offWidthLines(width).map { line in
-            let spaces = line.indent == 1 ? "1 space" : "\(line.indent) spaces"
-            let message = "Line indented by \(spaces), not a multiple of \(width)."
-            return Finding(ruleID: id, severity: settings.severity, filePath: file.path, line: line.line + 1,
-                           message: message)
+            Finding(ruleID: id, severity: settings.severity, filePath: file.path, line: line.line + 1,
+                    message: Self.message(offWidth: line, width: width))
         }
+    }
+
+    /// Describes a line indented off the configured width.
+    ///
+    /// - Parameters:
+    ///   - line: The line.
+    ///   - width: The configured width.
+    /// - Returns: The finding's message.
+    private static func message(offWidth line: OffWidthLine, width: Int) -> String {
+        let spaces = line.indent == 1 ? "1 space" : "\(line.indent) spaces"
+        return "Line indented by \(spaces), not a multiple of \(width)."
     }
 
     /// Flags the file's first block whose indentation step differs from its usual width.
@@ -235,7 +243,7 @@ extension BlockSteps {
     /// - Returns: The balance, negative when the line closes more than it opens.
     private static func bracketBalance(_ code: String) -> Int {
         code.reduce(0) { balance, character in
-            balance + ("([".contains(character) ? 1 : ")]".contains(character) ? -1 : 0)
+            balance + MaskedCodeLines.depthChange(of: character, opening: "([", closing: ")]")
         }
     }
 

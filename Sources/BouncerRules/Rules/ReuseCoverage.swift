@@ -86,9 +86,19 @@ enum ReuseToml {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
             if open > 0, let last = lines.popLast() { lines.append(last + " " + line) } else { lines.append(line) }
-            open += SourceText.blankingStrings(line).reduce(0) { $0 + ($1 == "[" ? 1 : $1 == "]" ? -1 : 0) }
+            open += arrayDepthChange(of: line)
         }
         return lines
+    }
+
+    /// Counts the array brackets a line opens, less those it closes, outside strings.
+    ///
+    /// - Parameter line: The line.
+    /// - Returns: The balance.
+    private static func arrayDepthChange(of line: String) -> Int {
+        SourceText.blankingStrings(line).reduce(0) { balance, character in
+            balance + MaskedCodeLines.depthChange(of: character, opening: "[", closing: "]")
+        }
     }
 }
 

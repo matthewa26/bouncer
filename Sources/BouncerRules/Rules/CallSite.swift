@@ -67,7 +67,7 @@ struct CallSite {
     private var tailAfterArguments: String? {
         var depth = 1
         guard let close = arguments.firstIndex(where: { character in
-            depth += character == "(" ? 1 : character == ")" ? -1 : 0
+            depth += MaskedCodeLines.depthChange(of: character, opening: "(", closing: ")")
             return depth == 0
         }) else { return nil }
         return arguments[arguments.index(after: close)...].trimmingCharacters(in: .whitespaces)

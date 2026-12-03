@@ -4,14 +4,16 @@ import Foundation
 /// for `params` or a typo like `severty`. Decoding ignores them, so the rule would quietly run with its defaults;
 /// these warnings say so instead, without making the file fail to load.
 public enum RuleEntryKeys {
+    /// The key names both a rule entry and an override use.
+    private static let enabled = "enabled", severity = "severity", params = "params", paths = "paths"
     /// The keys a rule entry may set.
-    static let entryKeys = ["enabled", "severity", "params", "include", "exclude", "overrides"]
+    static let entryKeys = [enabled, severity, params, "include", "exclude", "overrides"]
     /// The keys one of a rule entry's `overrides` may set.
-    static let overrideKeys = ["paths", "enabled", "severity", "params"]
+    static let overrideKeys = [paths, enabled, severity, params]
     /// Keys people plausibly write for a known one that edit distance alone wouldn't suggest.
     private static let aliases = [
-        "parameters": "params", "parameter": "params", "param": "params", "options": "params",
-        "path": "paths", "files": "paths", "level": "severity", "enable": "enabled", "disabled": "enabled"
+        "parameters": params, "parameter": params, "param": params, "options": params,
+        "path": paths, "files": paths, "level": severity, "enable": enabled, "disabled": enabled
     ]
     /// The most edits apart a key may be from a known one for it to be suggested.
     private static let maxSuggestionDistance = 2
@@ -21,25 +23,24 @@ public enum RuleEntryKeys {
     /// - Parameters:
     ///   - data: The file's contents.
     ///   - file: The file's path, named in each warning.
-    /// - Returns: One `warning:` line per unknown key, by rule ID; none if the file isn't a JSON object.
+    /// - Returns: One `warning:` line per unknown key, by rule ID; none if the file doesn't decode.
     public static func warnings(in data: Data, file: String) -> [String] {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let rules = root["rules"] as? [String: Any] else { return [] }
+        let rules = (try? JSONDecoder().decode(RuleKeysFile.self, from: data))?.rules ?? [:]
         return rules.keys.sorted().flatMap { rule in
-            (rules[rule] as? [String: Any]).map { entryWarnings($0, rule: rule, file: file) } ?? []
+            rules[rule].map { entryWarnings($0, rule: rule, file: file) } ?? []
         }
     }
 
     /// Lists the warnings for one rule entry and its overrides.
     ///
     /// - Parameters:
-    ///   - entry: The entry's JSON object.
+    ///   - entry: The entry's keys.
     ///   - rule: The rule ID it's keyed under.
     ///   - file: The file's path.
     /// - Returns: The warnings, the entry's own first.
-    private static func entryWarnings(_ entry: [String: Any], rule: String, file: String) -> [String] {
-        let overrides = (entry["overrides"] as? [Any] ?? []).enumerated().flatMap { index, item in
-            unknownKeys(in: item as? [String: Any] ?? [:], known: overrideKeys).map { key in
+    private static func entryWarnings(_ entry: ObjectKeys, rule: String, file: String) -> [String] {
+        let overrides = entry.overrides.enumerated().flatMap { index, item in
+            unknownKeys(in: item, known: overrideKeys).map { key in
                 warning(file: file, place: "rule \"\(rule)\" override \(index + 1)", key: key, known: overrideKeys)
             }
         }
@@ -52,10 +53,10 @@ public enum RuleEntryKeys {
     /// Lists an object's keys that aren't among the known ones.
     ///
     /// - Parameters:
-    ///   - object: The JSON object.
+    ///   - object: The JSON object's keys.
     ///   - known: The keys Bouncer reads there.
     /// - Returns: The unknown keys, sorted.
-    private static func unknownKeys(in object: [String: Any], known: [String]) -> [String] {
+    private static func unknownKeys(in object: ObjectKeys, known: [String]) -> [String] {
         object.keys.filter { !known.contains($0) }.sorted()
     }
 
@@ -93,15 +94,26 @@ public enum RuleEntryKeys {
     /// - Returns: The Levenshtein distance.
     static func editDistance(_ lhs: String, _ rhs: String) -> Int {
         let right = Array(rhs)
-        var row = Array(0...right.count)
-        for (index, character) in lhs.enumerated() {
-            var next = [index + 1]
-            for (column, other) in right.enumerated() {
-                next.append(min(row[column + 1] + 1, next[column] + 1, row[column] + (character == other ? 0 : 1)))
-            }
-            row = next
+        let last = lhs.enumerated().reduce(Array(0...right.count)) { row, step in
+            nextRow(after: row, index: step.offset, character: step.element, right: right)
         }
-        return row[right.count]
+        return last[right.count]
+    }
+
+    /// Computes one row of the edit-distance table from the row above it.
+    ///
+    /// - Parameters:
+    ///   - row: The previous row.
+    ///   - index: The 0-based position of `character` in the first string.
+    ///   - character: The first string's character for this row.
+    ///   - right: The second string's characters.
+    /// - Returns: The row.
+    private static func nextRow(after row: [Int], index: Int, character: Character, right: [Character]) -> [Int] {
+        var next = [index + 1]
+        for (column, other) in right.enumerated() {
+            next.append(min(row[column + 1] + 1, next[column] + 1, row[column] + (character == other ? 0 : 1)))
+        }
+        return next
     }
 }
 
@@ -112,5 +124,49 @@ public enum ConfigWarnings {
     /// - Parameter message: The warning.
     public static func standardError(_ message: String) {
         FileHandle.standardError.write(Data((message + "\n").utf8))
+    }
+}
+
+/// The part of a config file the key check reads: each rule entry's keys.
+private struct RuleKeysFile: Decodable {
+    /// Each rule entry's keys, by rule ID.
+    let rules: [String: ObjectKeys]?
+}
+
+/// The keys of one JSON object, and of the objects in its `overrides` list.
+private struct ObjectKeys: Decodable {
+    /// The object's own keys.
+    let keys: [String]
+    /// The keys of each object in its `overrides` list, if it has one.
+    let overrides: [ObjectKeys]
+
+    /// Reads an object's keys.
+    ///
+    /// - Parameter decoder: The decoder positioned at the object.
+    /// - Throws: If the value isn't an object.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        keys = container.allKeys.map(\.stringValue)
+        overrides = (try? container.decode([ObjectKeys].self, forKey: AnyKey(stringValue: "overrides"))) ?? []
+    }
+}
+
+/// A coding key for any name, so every key of an object can be listed.
+private struct AnyKey: CodingKey {
+    let stringValue: String
+    let intValue: Int? = nil // bouncer:disable-line hungarian-notation -- CodingKey requires this name
+
+    /// Creates a key for a name.
+    ///
+    /// - Parameter stringValue: The key's name.
+    init(stringValue: String) {
+        self.stringValue = stringValue
+    }
+
+    /// Integer keys aren't used.
+    ///
+    /// - Parameter intValue: Ignored.
+    init?(intValue: Int) { // bouncer:disable-line hungarian-notation -- CodingKey requires this name
+        nil
     }
 }

@@ -28,7 +28,7 @@ final class RulePathConfigTests: XCTestCase {
 
     func testAHigherLayerReplacesIncludeAndExcludeAndAppendsItsOverrides() {
         let profile = RuleConfigEntry(
-            exclude: ["tests/**"], overrides: [RuleOverrideEntry(paths: ["lib/**"], severity: .info)]
+            include: nil, exclude: ["tests/**"], overrides: [RuleOverrideEntry(paths: ["lib/**"], severity: .info)]
         )
         let strict = RuleOverrideEntry(paths: ["lib/**"], severity: .error)
         let repo = RuleConfigEntry(include: ["lib/**"], exclude: ["docs/**"], overrides: [strict])
@@ -41,7 +41,8 @@ final class RulePathConfigTests: XCTestCase {
     }
 
     func testALayerWithoutPathSettingsKeepsTheLowerLayers() {
-        let profile = RuleConfigEntry(exclude: ["tests/**"], overrides: [RuleOverrideEntry(paths: ["a/**"])])
+        let anyOverride = RuleOverrideEntry(paths: ["a/**"])
+        let profile = RuleConfigEntry(include: nil, exclude: ["tests/**"], overrides: [anyOverride])
         let repo = BouncerConfig(rules: ["r": RuleConfigEntry(severity: .error)])
         let merged = BouncerConfig(rules: ["r": profile]).merging(repo)
         XCTAssertEqual(merged.rules?["r"]?.exclude, ["tests/**"])
@@ -71,9 +72,9 @@ final class RulePathConfigTests: XCTestCase {
     }
 
     func testEncodingRoundTripsAnEntryWithPathSettings() throws {
-        let entry = RuleConfigEntry(
-            enabled: true, include: ["src/**"], overrides: [RuleOverrideEntry(paths: ["src/x/**"], enabled: false)]
-        )
+        let off = RuleOverrideEntry(paths: ["src/x/**"], enabled: false)
+        var entry = RuleConfigEntry(include: ["src/**"], exclude: nil, overrides: [off])
+        entry.enabled = true
         let data = try JSONEncoder().encode(entry)
         XCTAssertEqual(try JSONDecoder().decode(RuleConfigEntry.self, from: data), entry)
     }

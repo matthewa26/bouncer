@@ -51,7 +51,7 @@ public enum TextRules {
     private static func importAndSecurityRules(profile: LanguageProfile) -> [Rule] {
         [
             InconsistentIndentRule(profile: profile), HardcodedIPRule(profile: profile), InsecureRandomRule(),
-            SwiftShellInjectionRule(), DuplicateImportRule(), UnsortedImportsRule(), BannedFunctionRule(profile: profile)
+            SwiftShellInjectionRule(), DuplicateImportRule(), UnsortedImportsRule(), BannedFunctionRule()
         ]
     }
 }

@@ -145,7 +145,7 @@ struct GroovySmellCheck {
     /// - Parameter receiver: What a method is called on.
     /// - Returns: The class's name, or `nil` if it isn't an engine.
     private func engine(of receiver: Node) -> String? {
-        if receiver.nodeType == GroovyNode.call { return createdEngine(receiver) }
+        if receiver.nodeType == GroovyNode.functionCall { return createdEngine(receiver) }
         guard receiver.nodeType == GroovyNode.identifier, let name = tree.text(of: receiver) else { return nil }
         let written = (bindings.types(of: name) + bindings.values(of: name)).compactMap(tree.text)
         return Self.engines.keys.sorted().first { engine in

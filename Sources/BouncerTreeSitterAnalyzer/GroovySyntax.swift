@@ -2,15 +2,11 @@ import Foundation
 import SwiftTreeSitter
 import BouncerCore
 
-/// The node types of the Groovy grammar the smells read.
-enum GroovyNode {
-    static let call = "function_call"
-    static let commandCall = "juxt_function_call"
+/// The Groovy grammar's node types the smells read, beyond the ones the analyzer's spec declares.
+extension GroovyNode {
     static let dotted = "dotted_identifier"
-    static let identifier = "identifier"
     static let string = "string"
     static let interpolation = "interpolation"
-    static let closure = "closure"
     static let mapItem = "map_item"
     static let assignment = "assignment"
     /// The field holding a map item's or a declaration's value.
@@ -34,7 +30,7 @@ struct GroovyCall {
     ///   - node: Any node; a `function_call` or `juxt_function_call` is read.
     ///   - tree: The parsed file.
     init?(_ node: Node, in tree: SmellTree) {
-        guard node.nodeType == GroovyNode.call || node.nodeType == GroovyNode.commandCall,
+        guard node.nodeType == GroovyNode.functionCall || node.nodeType == GroovyNode.juxtFunctionCall,
               let parts = node.child(byFieldName: "function").map(Self.parts(of:)), let last = parts.last,
               last.nodeType == GroovyNode.identifier, let name = tree.text(of: last) else { return nil }
         self.node = node

@@ -17,13 +17,16 @@ import BouncerCore
 ///   pins them.
 /// - `Package.swift`: a `.package(…)` following a `branch:` (or `.branch(…)`). Versions, ranges, and
 ///   `revision:` are fine, since `Package.resolved` pins them.
+/// - Gradle build scripts (`build.gradle`, `*.gradle`, `*.gradle.kts`): a dynamic version (`+`, `1.+`, `latest.*`)
+///   or a range without `dependencyLocking`, or a `-SNAPSHOT` in a release build (see `GradlePins`).
 public struct UnpinnedDependencyRule: Rule {
     public let id = "unpinned-dependency"
 
     /// Creates the rule.
     public init() {}
 
-    /// Flags each unpinned dependency in a `package.json`, `Cargo.toml`, `composer.json`, or `Package.swift`.
+    /// Flags each unpinned dependency in a `package.json`, `Cargo.toml`, `composer.json`, `Package.swift`, or Gradle
+    /// build script.
     ///
     /// - Parameters:
     ///   - file: The file to inspect.
@@ -47,6 +50,7 @@ public struct UnpinnedDependencyRule: Rule {
         case "Cargo.toml": CargoPins.problems(in: file.lines)
         case "composer.json": ComposerPins.problems(in: file.contents)
         case "Package.swift": SwiftPackagePins.problems(in: file.lines)
+        case let name where GradlePins.applies(to: name): GradlePins.problems(in: file.lines)
         default: []
         }
     }

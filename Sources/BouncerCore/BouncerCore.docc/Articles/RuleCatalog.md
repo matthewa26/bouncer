@@ -67,8 +67,8 @@ These run on every language.
 | `disabled-tls-verification` | `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `verify=False`, `InsecureSkipVerify: true`, `curl -k` (OWASP A04:2025) | warning | none |
 | `insecure-http-url` | A plain `http://` URL, except localhost, `.local`/`.test`/`.example`/`.invalid` hosts, the reserved `example.com`, `example.org`, and `example.net`, `host.docker.internal`, single-label hosts such as a Docker service (`http://wordpress`, `http://ollama:11434`), DTDs, and XML namespaces, including any `xmlns` declaration (OWASP A02:2025) | warning | none |
 | `sql-string-building` | SQL built by concatenation or interpolation (`"SELECT … " + x`, `${x}`, `\(x)`, f-strings) (OWASP A05:2025) | warning | none |
-| `unpinned-dependency` | A `package.json`, `Cargo.toml`, `Package.swift`, or `composer.json` dependency without a reproducible version: `*`/`latest`/an unbounded `>=` range, a Composer development branch (`dev-main`, `2.x-dev`) not pinned with `#<commit>`, a git source without a commit, a tarball URL, a Cargo `git` dependency without `rev`, or a SwiftPM `branch:` (OWASP A03:2025) | warning | none |
-| `pipe-to-shell` | A download piped straight into a shell or interpreter (`curl … \| sh`, `bash <(curl …)`, `irm … \| iex`) in scripts, Dockerfiles, Makefiles, and YAML; not Markdown (OWASP A03:2025) | warning | none |
+| `unpinned-dependency` | A `package.json`, `Cargo.toml`, `Package.swift`, `composer.json`, or Gradle build script (`*.gradle`, `*.gradle.kts`) dependency without a reproducible version: `*`/`latest`/an unbounded `>=` range, a Composer development branch (`dev-main`, `2.x-dev`) not pinned with `#<commit>`, a git source without a commit, a tarball URL, a Cargo `git` dependency without `rev`, a SwiftPM `branch:`, a Gradle dynamic version (`+`, `1.+`, `latest.release`, `latest.integration`) or range (`[1.0,2.0)`), or a `-SNAPSHOT` in a Gradle release build (OWASP A03:2025) | warning | none |
+| `pipe-to-shell` | A download piped straight into a shell or interpreter (`curl … \| sh`, `bash <(curl …)`, `irm … \| iex`) in scripts, Dockerfiles, Makefiles, YAML, Jenkinsfiles, and Groovy and Gradle files; not Markdown (OWASP A03:2025) | warning | none |
 | `unpinned-ci-action` | A GitHub Actions `uses:` not pinned to a 40-character commit SHA, in `.github/workflows/*.yml` and `action.yml`; off unless configured (OWASP A03:2025) | info | none |
 
 `unpinned-dependency` reads each manifest when it's checked: `package.json` with `JSONSerialization`
@@ -76,7 +76,16 @@ These run on every language.
 `Cargo.toml` and `Package.swift` line by line. Ordinary ranges such as `^1.2.3` are fine, since the
 lockfile pins them. A Cargo `tag` is accepted, as the conventional pin for an unreleased crate whose
 commit `Cargo.lock` records; `branch` or no ref is flagged. Cargo dotted keys (`foo.git = …`) and
-multi-line inline tables aren't read. `pipe-to-shell` skips comment lines and fetches without a concrete
+multi-line inline tables aren't read. Gradle build scripts, Groovy (`build.gradle`, `*.gradle`) and
+Kotlin (`*.gradle.kts`), are read line by line: the string notation (`implementation 'g:a:1.+'`,
+`implementation("g:a:1.+")`, also inside `platform(…)`) and the map notation (`group: 'g', name: 'a',
+version: '1.+'`, or Kotlin's `name = "a", version = "1.+"`) under any configuration (`implementation`, `api`,
+`compileOnly`, `runtimeOnly`, `classpath`, `kapt`, `ksp`, `annotationProcessor`, and prefixed forms such as
+`testImplementation`). A script that turns on `dependencyLocking` has its dynamic versions pinned by the
+lockfile, so they aren't flagged. A `-SNAPSHOT` is flagged only when the script sets its own release
+`version` (not a snapshot); a version set in `gradle.properties` isn't read. A dependency with no version
+(managed by a platform or BOM) or one from a variable (`$kotlinVersion`) isn't judged, and a version catalog
+(`libs.versions.toml`) isn't read. `pipe-to-shell` skips comment lines and fetches without a concrete
 source (`curl <url> | sh` in help text); silence a deliberate one with
 `# bouncer:disable-line pipe-to-shell`. `review` walks the workflows and actions inside `.github`
 for `pipe-to-shell` and `unpinned-ci-action` only, so their YAML gets no other findings; a workflow
@@ -423,6 +432,10 @@ mistake in that language, layered on top of the shared rules above:
 | PHP | `sql-string-building` | A double-quoted `SELECT … FROM`/`INSERT INTO`/`UPDATE … SET`/`DELETE FROM` string interpolating `$x` or `{$x}`, one concatenated with `. $x`, or `mysqli_query`/`pg_query`/`->query(`/`->exec(` given such a string or a superglobal (OWASP A05:2025) |
 | PHP | `path-traversal` | `include`/`require`(`_once`) of a path holding a variable or superglobal (OWASP A01:2025) |
 | PHP | `disabled-tls-verification` | `CURLOPT_SSL_VERIFYPEER`/`CURLOPT_SSL_VERIFYHOST` set to `false` or `0` (in `curl_setopt` or an options array), or `'verify'`/`'verify_peer'`/`'verify_peer_name'`/`'verify_host' => false` (OWASP A04:2025) |
+| Groovy | `groovy-debug-print` | `println`, `print`, or `printf` (bare, or on `System.out`/`System.err`) left in application code; not in tests or scripts |
+| Groovy | `groovy-eval` | `Eval.me`/`x`/`xy`/`xyz`, `GroovyShell` `evaluate`/`parse`/`run`, or `GroovyClassLoader.parseClass` given code that isn't a plain string literal (OWASP A05:2025) |
+| Groovy | `groovy-command-execution` | `.execute()` on an interpolated GString, a concatenated string, a variable holding one or named like a command (`cmd`), or a list whose program isn't a literal or that runs a shell with a non-literal argument (OWASP A05:2025) |
+| Groovy | `jenkins-sh-interpolation` | An `sh`, `bat`, `powershell`, or `pwsh` step whose double-quoted script interpolates `params.*`, or a variable an enclosing `withCredentials` binds; use single quotes and let the shell expand it (OWASP A05:2025) |
 
 Most of these are declarative pattern rules, the same mechanism `customRules` in your own
 `.bouncer` file uses; see <doc:Configuration>. Adding one for a language that doesn't have it
@@ -524,6 +537,23 @@ included) or else the repository root; computed paths aren't followed. So `impor
 Vendor namespaces, `psr-0`, `classmap`, and `files` autoload entries add no edges, and a missing or malformed
 `composer.json` means no `use` edges. `unused-export` isn't mapped for PHP, since a class in the same namespace needs no
 `use`.
+
+The Groovy checks read the parse tree. `groovy-debug-print` treats as test code files under `src/test/` (or any
+`src/…Test…/` folder) or a `test/` or `tests/` folder, and files named `*Spec.groovy`, `*Test.groovy`, or
+`*Tests.groovy`; and as scripts, whose prints are their output, `.gradle` and `.gsh` files, `Jenkinsfile`s, files
+that declare no class, interface, trait, enum, or record, and files declaring a `static main`. A `print` called on
+anything but `System.out` or `System.err` is someone else's method and isn't flagged. `groovy-eval` takes `Eval`'s
+last argument as the code and an engine method's first; it knows a `GroovyShell` or `GroovyClassLoader` created on
+the spot (`new GroovyShell().evaluate(code)`), or a variable, field, or parameter of that type or created with `new`
+in the same file. `groovy-command-execution` checks `.execute()` with no arguments or with an environment and folder,
+so JDBC's `statement.execute(sql)` and an executor's `execute(task)` aren't read; it follows a variable to what the
+file assigns it (two steps deep), and when the file never assigns it, judges it by a name ending in `cmd`, `command`,
+or `commandLine`. A list with a literal program and variable arguments (`['git', 'log', ref].execute()`) passes them
+without a shell, so it's the fix rather than a finding, unless the program is a shell. `jenkins-sh-interpolation`
+reads a step's first argument or its `script:` argument, and the `…Variable:` names (`variable`,
+`usernameVariable`, `passwordVariable`, …) of every `withCredentials` around it; a single-quoted script has no
+interpolation, so it's never flagged. A step interpolating `params` is an injection; a step interpolating a
+credential also leaks it into the process list and build log, and both are reported under OWASP A05:2025.
 
 ## Project rules
 
@@ -824,6 +854,9 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `go-unmanaged-goroutine` | A goroutine with no context, WaitGroup or channel can't be stopped or waited for, so it can leak, outlive the request that started it, or be cut off mid-work at shutdown. |
 | `go-unwrapped-error` | Returning `err` as is loses where it happened, so the final log says only "file not found" with no hint of which call or file; wrapping it with context makes failures traceable. |
 | `god-class` | A class with too many members and dependencies becomes the place everything goes, so nearly every change touches it, it's hard to test, and unrelated features break each other. |
+| `groovy-command-execution` | A command built into a string is split by `execute()` or run by a shell, so a value with spaces or shell syntax in it changes which program runs and with what, letting whoever controls it run their own commands. |
+| `groovy-debug-print` | `println` left in Groovy code writes unstructured output that bypasses logging levels and appenders, cluttering production output and possibly exposing internal values. |
+| `groovy-eval` | `Eval`, `GroovyShell` and `GroovyClassLoader` compile a string into code with the application's full permissions, so if any part of it comes from outside, an attacker can run their own code. |
 | `halstead-complexity` | A function packed with many distinct operators and operands holds a lot of detail in little space, so it's dense to read, slow to review and easy to misunderstand when changing it. |
 | `hardcoded-ip` | A literal IP address ties the code to one network layout, breaks when servers move, and shows internal infrastructure to anyone who reads the code; it belongs in configuration. |
 | `hardcoded-iv` | A fixed IV, nonce or salt makes encryption predictable: identical inputs give identical output, and with some modes a reused nonce lets an attacker recover the plaintext or forge messages. |
@@ -845,6 +878,7 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `java-generic-exception-catch` | Catching `Exception` or `Throwable` also catches bugs you never planned for, such as null pointers or out-of-memory errors, and hides them behind handling meant for something else. |
 | `java-print-stack-trace` | `printStackTrace` writes straight to stderr, bypassing your logger's levels, format and destinations, so the trace is often lost in production or shown where users can see it. |
 | `java-system-out` | `System.out` printing bypasses the logging framework, so the output can't be filtered, routed or turned off in production, and debug text ends up where nobody monitors it. |
+| `jenkins-sh-interpolation` | Groovy fills a double-quoted script in before the shell sees it, so a build parameter's quotes and semicolons become shell syntax, and a credential lands in the process list and build log instead of staying masked in the environment. |
 | `js-console-log` | A leftover `console.log` clutters browser and server output and can show internal data to anyone who opens dev tools, and a leftover `debugger` pauses the page whenever tools are open. |
 | `js-eval` | `eval` and `new Function` run a string as code, so if any part of it comes from user input, an attacker can run their own JavaScript with your page's or server's privileges. |
 | `js-loose-equality` | `==` converts types before comparing, so `0 == ""` and `null == undefined` are both true; surprising matches like these let wrong values slip through checks that `===` would catch. |

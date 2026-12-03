@@ -45,8 +45,8 @@ cookies without `Secure` or `HttpOnly`, and XML parsers that resolve external en
 
 `unpinned-dependency`, `missing-lockfile`, `pipe-to-shell`, `unpinned-ci-action`.
 
-Dependencies and CI actions without a pinned version, manifests without a lockfile, and
-`curl … | sh` installs.
+Dependencies and CI actions without a pinned version (Gradle's dynamic `1.+`, `latest.release`, and version
+ranges included), manifests without a lockfile, and `curl … | sh` installs.
 
 ### A04:2025 Cryptographic Failures
 
@@ -64,10 +64,13 @@ of 192 bits or fewer.
 `c-gets-usage`, `c-unsafe-string-function`, `python-shell-injection`, `js-shell-injection`,
 `go-shell-injection`, `swift-shell-injection`, `rust-shell-injection`, `objc-shell-injection`,
 `php-shell-injection`, `js-eval`, `js-raw-html`, `python-eval-exec`, `php-eval`, `template-injection`,
-`nosql-injection`.
+`nosql-injection`, `groovy-eval`, `groovy-command-execution`, `jenkins-sh-interpolation`.
 
-SQL, shell, and template strings built from variables, code evaluated from strings, raw HTML
-written into the page, unbounded C string functions, and request bodies handed to NoSQL queries.
+SQL, shell, and template strings built from variables, code evaluated from strings (Groovy's `Eval` and
+`GroovyShell` included), raw HTML written into the page, unbounded C string functions, request bodies handed to
+NoSQL queries, and Jenkins `sh` steps that interpolate build parameters or credentials into a double-quoted script.
+A credential interpolated that way is also exposed in the process list and build log, but the fix is the same
+single-quoted script, so the rule sits here.
 
 ### A06:2025 Insecure Design
 

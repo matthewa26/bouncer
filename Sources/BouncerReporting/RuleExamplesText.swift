@@ -2810,6 +2810,63 @@ $hash = md5($password);
 $hash = password_hash($password, PASSWORD_DEFAULT);
 ```
 
+### `groovy-debug-print`
+
+```groovy before
+class OrderService {
+    Order load(String id) {
+        def order = repository.find(id)
+        println "Loaded order ${id}"
+        order
+    }
+}
+```
+
+```groovy after
+@Slf4j
+class OrderService {
+    Order load(String id) {
+        def order = repository.find(id)
+        log.debug('Loaded order {}', id)
+        order
+    }
+}
+```
+
+### `groovy-eval`
+
+```groovy before
+def total = Eval.x(order, rule.expression)
+```
+
+```groovy after
+def total = pricingRules[rule.name].call(order)
+```
+
+### `groovy-command-execution`
+
+```groovy before
+def history = "git log --oneline ${ref}".execute().text
+```
+
+```groovy after
+def history = ['git', 'log', '--oneline', ref].execute().text
+```
+
+### `jenkins-sh-interpolation`
+
+```groovy before
+withCredentials([string(credentialsId: 'deploy-token', variable: 'TOKEN')]) {
+    sh "curl -H 'Authorization: Bearer ${TOKEN}' https://deploy.example.com/hook"
+}
+```
+
+```groovy after
+withCredentials([string(credentialsId: 'deploy-token', variable: 'TOKEN')]) {
+    sh 'curl -H "Authorization: Bearer $TOKEN" https://deploy.example.com/hook'
+}
+```
+
 ## Project rules
 
 ### `import-cycle`

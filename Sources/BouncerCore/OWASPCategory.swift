@@ -59,7 +59,7 @@ public enum OWASPCategory: String, CaseIterable, Sendable, Codable {
             "c-gets-usage", "c-unsafe-string-function", "python-shell-injection", "js-shell-injection",
             "go-shell-injection", "swift-shell-injection", "rust-shell-injection", "objc-shell-injection",
             "php-shell-injection", "js-eval", "js-raw-html", "python-eval-exec", "php-eval", "template-injection",
-            "nosql-injection"
+            "nosql-injection", "groovy-eval", "groovy-command-execution", "jenkins-sh-interpolation"
         ]),
         (.insecureDesign, "Insecure Design", []),
         (.authenticationFailures, "Authentication Failures", [

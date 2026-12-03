@@ -9,8 +9,10 @@ import BouncerCore
 /// a bracket open, as in `items.map({`) isn't measured, since its indentation is alignment. Comments, the contents
 /// of multi-line strings and template literals, and tab-indented lines (left to `mixed-indentation`) never count.
 /// The most common step is taken as the file's width, and the rule reports once per file, at the first block that
-/// differs, only when that width has at least two blocks and more than every other width combined. Go (gofmt
-/// aligns with spaces inside tab indentation) and SQL (free-form) aren't checked.
+/// differs, only when that width has at least two blocks and more than every other width combined. With the `width`
+/// parameter set, it instead reports every code line indented by spaces that aren't a multiple of `width`, except
+/// lines inside an open parenthesis or bracket and lines continuing the one above, which are aligned rather than
+/// indented. Go (gofmt aligns with spaces inside tab indentation) and SQL (free-form) aren't checked.
 public struct InconsistentIndentRule: Rule {
     public static let ruleID = "inconsistent-indent"
     public let id = InconsistentIndentRule.ruleID
@@ -23,17 +25,36 @@ public struct InconsistentIndentRule: Rule {
         self.profile = profile
     }
 
-    /// Flags the file's first block whose indentation step differs from its usual width.
+    /// Flags the file's first block whose indentation step differs from its usual width, or, with `width` set,
+    /// every line indented by spaces that aren't a multiple of it.
     ///
     /// - Parameters:
     ///   - file: The file to scan.
-    ///   - context: Repo-wide state, including this rule's resolved settings.
-    /// - Returns: A single finding, or none.
+    ///   - context: Repo-wide state, including this rule's resolved settings and `width`.
+    /// - Returns: A single finding, or, with `width` set, one per misindented line.
     public func evaluate(file: SourceFile, context: AnalysisContext) -> [Finding] {
         let settings = context.settings(for: id)
         guard settings.enabled, file.language != .go, file.language != .sql,
               let syntax = CommentSyntax(language: file.language, profile: profile) else { return [] }
-        let steps = BlockSteps(file: file, syntax: syntax).steps()
+        let blocks = BlockSteps(file: file, syntax: syntax)
+        let width = settings.parameters.int("width", default: 0)
+        guard width > 0 else { return mixedWidthFindings(blocks.steps(), file: file, settings: settings) }
+        return blocks.offWidthLines(width).map { line in
+            let spaces = line.indent == 1 ? "1 space" : "\(line.indent) spaces"
+            let message = "Line indented by \(spaces), not a multiple of \(width)."
+            return Finding(ruleID: id, severity: settings.severity, filePath: file.path, line: line.line + 1,
+                           message: message)
+        }
+    }
+
+    /// Flags the file's first block whose indentation step differs from its usual width.
+    ///
+    /// - Parameters:
+    ///   - steps: Every block step in the file.
+    ///   - file: The file.
+    ///   - settings: The rule's settings, for the severity.
+    /// - Returns: A single finding, or none.
+    private func mixedWidthFindings(_ steps: [BlockStep], file: SourceFile, settings: RuleSettings) -> [Finding] {
         guard let width = Self.usualWidth(of: steps) else { return [] }
         guard let first = steps.first(where: { $0.width != width }) else { return [] }
         let message = Self.message(first: first, differing: steps.filter { $0.width != width }.count, width: width)
@@ -77,6 +98,7 @@ struct BlockStep: Sendable {
 /// Finds every block step in a file, skipping comments, multi-line string contents, and continuation lines.
 struct BlockSteps {
     private let file: SourceFile
+    private let syntax: CommentSyntax
     private let isCode: [Bool]
     private let openers: [String]
     private let continuationEndings = [",", "(", "[", "&&", "||", "+", "-", "*", "/", "=", "?", "\\", "|", " and",
@@ -89,7 +111,7 @@ struct BlockSteps {
     ///   - file: The file to scan.
     ///   - syntax: Its comment syntax.
     init(file: SourceFile, syntax: CommentSyntax) {
-        self.file = file
+        (self.file, self.syntax) = (file, syntax)
         let interior = MultilineStringMask.interiorLines(of: file)
         self.isCode = CommentScanner.scan(file, syntax: syntax).enumerated().map { index, kind in
             if case .code = kind { return !interior[index] }
@@ -167,5 +189,68 @@ struct BlockSteps {
     private func spaceIndent(_ line: Substring) -> Int? {
         let indent = line.prefix { $0 == " " || $0 == "\t" }
         return indent.contains("\t") ? nil : indent.count
+    }
+}
+
+/// One code line whose indentation isn't a multiple of the configured width.
+struct OffWidthLine: Sendable {
+    /// The line's 0-based index.
+    let line: Int
+    /// Its number of leading spaces.
+    let indent: Int
+}
+
+extension BlockSteps {
+    /// Finds every code line indented by spaces that aren't a multiple of a width. Lines inside an open parenthesis
+    /// or bracket, and lines continuing the one above (after a trailing comma or operator, or starting with a
+    /// closing bracket or operator), are aligned rather than indented, so they're skipped.
+    ///
+    /// - Parameter width: The indentation width every block level is a multiple of.
+    /// - Returns: The misindented lines, in file order.
+    func offWidthLines(_ width: Int) -> [OffWidthLine] {
+        let code = MaskedCodeLines(file: file, syntax: syntax, isCode: isCode)
+        let depths = Self.bracketDepths(code)
+        return file.lines.indices.compactMap { index in
+            guard code.lines[index] != nil, depths[index] == 0, !continuesAbove(index, code),
+                  let indent = spaceIndent(file.lines[index]), indent % width != 0 else { return nil }
+            return OffWidthLine(line: index, indent: indent)
+        }
+    }
+
+    /// Counts how many parentheses and brackets are left open before each line, reading only code.
+    ///
+    /// - Parameter code: The file's masked code lines.
+    /// - Returns: One depth per line.
+    private static func bracketDepths(_ code: MaskedCodeLines) -> [Int] {
+        var depth = 0
+        return code.lines.map { line in
+            defer { depth = max(0, depth + (line.map(bracketBalance) ?? 0)) }
+            return depth
+        }
+    }
+
+    /// Counts the parentheses and brackets a line of code opens, less those it closes.
+    ///
+    /// - Parameter code: The line's masked code.
+    /// - Returns: The balance, negative when the line closes more than it opens.
+    private static func bracketBalance(_ code: String) -> Int {
+        code.reduce(0) { balance, character in
+            balance + ("([".contains(character) ? 1 : ")]".contains(character) ? -1 : 0)
+        }
+    }
+
+    /// Reports whether a line continues the statement above by its own leading closing bracket or operator, or by
+    /// that line's trailing comma or operator, including a ternary's `:`.
+    ///
+    /// - Parameters:
+    ///   - index: The line's 0-based index.
+    ///   - code: The file's masked code lines.
+    /// - Returns: Whether the line is a continuation line.
+    private func continuesAbove(_ index: Int, _ code: MaskedCodeLines) -> Bool {
+        let line = file.lines[index].drop(while: \.isWhitespace)
+        if continuationStarts.contains(where: { line.hasPrefix($0) }) { return true }
+        guard index > 0, let above = code.lines[index - 1]?.trimmingCharacters(in: .whitespaces) else { return false }
+        let endsATernaryBranch = above.hasSuffix(":") && above.contains("?")
+        return endsATernaryBranch || continuationEndings.contains { above.hasSuffix($0) }
     }
 }

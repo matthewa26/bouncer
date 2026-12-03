@@ -53,7 +53,7 @@ These run on every language.
 | `redundant-comment` | A one-line comment that only restates the statement below it; off unless configured | warning | none |
 | `trailing-whitespace` | A line ending in a space or tab | warning | none |
 | `secret-looking-pattern` | A line matching a small set of credential-shaped patterns (OWASP A04:2025) | warning | none |
-| `inconsistent-indent` | A block indented by a different number of spaces than the file's other blocks, reported once per file (not Go or SQL) | warning | none |
+| `inconsistent-indent` | A block indented by a different number of spaces than the file's other blocks, reported once per file (not Go or SQL); with `width`, each code line indented by spaces that aren't a multiple of it, aligned continuation lines aside | warning | `width`: the indentation unit every line's leading spaces must be a multiple of (none: compare blocks with each other) |
 | `hardcoded-ip` | An IPv4 address in a string literal, except loopback, `0.x`, link-local, multicast and netmasks, documentation ranges, versions, and test files (OWASP A02:2025) | warning | `allow`: address prefixes to accept (none) |
 | `duplicate-import` (Swift, TS/JS, Python, Go) | A module imported twice in one file | warning | none |
 | `unsorted-imports` (Swift, TS/JS, Python) | An import out of alphabetical order within its group; off unless configured | warning | none |
@@ -738,7 +738,11 @@ Python's `:`, a shell `then`/`do`/`else`), skipping blocks opened on continuatio
 an open bracket, comments, multi-line strings, and tab-indented lines (those are
 `mixed-indentation`'s). The most common step is the file's width; it reports the first block that
 differs, once per file, only when that width covers at least two blocks and more than the others
-combined. `hardcoded-ip` only looks inside quoted strings on code lines and skips test, fixture,
+combined. With `width` set (such as `2`), it checks every code line instead, reporting each one whose
+leading spaces aren't a multiple of `width`; lines inside an open parenthesis or bracket, and lines
+continuing the one above (after a trailing comma, operator, or ternary `:`, or starting with a
+closing bracket or operator), are alignment and are skipped, so arguments aligned under an opening
+parenthesis never count. `hardcoded-ip` only looks inside quoted strings on code lines and skips test, fixture,
 and mock files. It still flags private ranges (`10.x`, `172.16–31.x`, `192.168.x`), which are
 deployment details too; list prefixes such as `"10."` in `allow` to accept them. IPv6 isn't
 checked. `insecure-random` needs the random value to be assigned to a token-, ID-, or

@@ -373,6 +373,7 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Missing newline at end of file (`missing-final-newline`) | F | 1.0.0 |
 | ✅ | Mixed tabs and spaces (`mixed-indentation`) | F | 1.0.0 |
 | ✅ | Inconsistent indent width (`inconsistent-indent`) | F | 1.0.0 |
+| ✅ | Fixed indent width: every code line a multiple of `width` spaces, aligned continuation lines aside (`inconsistent-indent` `width`) | F | 1.5.0 |
 | ✅ | CRLF line endings (`crlf-line-endings`) | F | 1.0.0 |
 | ✅ | Multiple consecutive blank lines (`consecutive-blank-lines`) | F | 1.0.0 |
 | ✅ | Unsorted or duplicate imports (`duplicate-import`; opt-in `unsorted-imports`, not Go) | F | 1.0.0 |

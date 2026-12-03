@@ -249,6 +249,7 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | CORS allowing any origin (`permissive-cors`) | F | 1.2.0 |
 | ✅ | Cookies set without `Secure`/`HttpOnly`/`SameSite` (`insecure-cookie`) | F | 1.2.0 |
 | ✅ | XML parser with external entities enabled (`xml-external-entities`) | F | 1.2.0 |
+| ✅ | Java `DocumentBuilderFactory`, `SAXParserFactory`, `XMLInputFactory`, or `TransformerFactory` created without turning off DTDs or external entities in the same method (`java-xxe`) | F | 1.5.0 |
 | ✅ | PHP `display_errors` switched on with `ini_set` (`debug-mode-enabled`) | F | 1.3.0 |
 
 ### A03 Software Supply Chain Failures
@@ -261,6 +262,7 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | GitHub Action referenced by tag instead of commit SHA (`unpinned-ci-action`, opt-in) | F | 1.2.0 |
 | ✅ | Composer: `composer.json` requirement at `*`, `dev-master`, or an open range (`unpinned-dependency`), or no `composer.lock` (`missing-lockfile`) | X | 1.3.0 |
 | ✅ | Gradle: a dependency at `+`, `1.+`, `latest.*`, a version range, or `-SNAPSHOT` from a release build, in `.gradle` and `.gradle.kts` scripts without dependency locking (`unpinned-dependency`) | X | 1.5.0 |
+| ✅ | Maven: a `pom.xml` dependency, plugin, or parent at a version range or `LATEST`/`RELEASE`, directly or through a `${property}` the pom sets, or `-SNAPSHOT` from a release build (`unpinned-dependency`) | X | 1.5.0 |
 
 ### A04 Cryptographic Failures
 
@@ -297,6 +299,7 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | Groovy `Eval`, `GroovyShell`, or `GroovyClassLoader.parseClass` on a non-literal (`groovy-eval`) | F | 1.5.0 |
 | ✅ | Groovy `.execute()` on a command built from variables (`groovy-command-execution`) | F | 1.5.0 |
 | ✅ | Jenkins `sh`/`bat`/`powershell` steps that interpolate `params.*` or a `withCredentials` secret into a double-quoted script (`jenkins-sh-interpolation`) | F | 1.5.0 |
+| ✅ | Java `Runtime.exec` or `new ProcessBuilder` with a command concatenated or formatted from strings, or a shell given a variable (`java-command-execution`) | F | 1.5.0 |
 
 ### A06 Insecure Design (not statically checkable)
 
@@ -373,6 +376,7 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Debug leftovers in C, C++, and PowerShell (`c-debug-print`, `cpp-debug-print`, `powershell-debug-leftover`; explicit debug markers only) | F | 1.0.0 |
 | ✅ | PHP debug output: `var_dump`, `print_r`, `dd`, `dump` (`php-debug-output`) | F | 1.3.0 |
 | ✅ | Groovy debug output in application code: `println`, `print`, `printf`, `System.out` (`groovy-debug-print`) | F | 1.5.0 |
+| ✅ | Java `printStackTrace()` left in application code, not tests (`java-print-stack-trace`) | F | 1.5.0 |
 
 ## 14. Process and churn (git-aware)
 
@@ -453,7 +457,7 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Rust, with `mod`/`use` and Cargo workspace edges | tree-sitter | 1.2.0 |
 | ✅ | PHP (`.php`, `.phtml`), with namespace/`use` edges through Composer PSR-4 autoload and literal `require`/`include` edges | tree-sitter | 1.3.0 |
 | ✅ | Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, `Jenkinsfile`), with package/`import` edges; Gradle and Jenkins configuration blocks and Spock blocks aren't treated as code | tree-sitter | 1.5.0 |
-| ⬜ | Java, with package/`import` edges shared with Groovy | tree-sitter | planned 1.5.0 |
+| ✅ | Java, with package/`import` edges shared with Groovy | tree-sitter | 1.5.0 |
 | ⬜ | C and C++ | tree-sitter | planned 1.5.0 |
 | ⬜ | bash and zsh | tree-sitter | planned 1.5.0 |
 | ⬜ | PowerShell | tree-sitter | planned 1.5.0 |

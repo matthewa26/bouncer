@@ -37,4 +37,16 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(Language.from(file: URL(fileURLWithPath: "/repo/Jenkinsfile"), contents: "pipeline {}\n"), .groovy)
         XCTAssertEqual(Language.from(file: URL(fileURLWithPath: "/repo/Makefile")), .other(""))
     }
+
+    func testSniffsCPlusPlusHeaders() {
+        let markers = [
+            "namespace geo {\n}\n", "template <typename T>\nT twice(T x);\n", "class Widget {\npublic:\n};\n",
+            "struct Point {\n  private:\n  int x;\n};\n", "using namespace std;\n"
+        ]
+        for header in markers {
+            XCTAssertEqual(Language.from(fileExtension: "h", contents: header), .cpp, header)
+        }
+        XCTAssertEqual(Language.from(fileExtension: "h", contents: "@interface Foo\n@end\nclass Bar;\n"), .objc)
+        XCTAssertEqual(Language.from(fileExtension: "h", contents: "struct point { int x; };\nint classify(int);\n"), .c)
+    }
 }

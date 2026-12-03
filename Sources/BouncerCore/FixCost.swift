@@ -37,7 +37,8 @@ public enum FixCost: String, CaseIterable, Sendable, Codable {
     /// The rule IDs at each cost, sorted within each.
     static let table: [(cost: FixCost, rules: [String])] = [
         (.mechanical, [
-            "abbreviation", "boolean-name-prefix", "c-debug-print", "c-gets-usage", "c-unsafe-string-function",
+            "abbreviation", "boolean-name-prefix", "c-command-injection", "c-debug-print", "c-format-string",
+            "c-gets-usage", "c-unsafe-string-function",
             "commented-out-code", "consecutive-blank-lines", "cors-credentials-any-origin", "cpp-debug-print",
             "cpp-raw-new-delete", "cpp-using-namespace-std", "crlf-line-endings", "debug-mode-enabled",
             "disabled-tls-verification", "duplicate-import", "duplicated-string-literal", "else-after-return",

@@ -10,7 +10,8 @@ final class RuleExampleSpotCheckTests: XCTestCase {
         "typescript": (.typescript, "src/example.ts"), "javascript": (.javascript, "src/example.js"),
         "python": (.python, "app/example.py"), "go": (.go, "pkg/example.go"), "rust": (.rust, "src/example.rs"),
         "php": (.php, "src/Example.php"), "objc": (.objc, "Sources/Example.m"),
-        "java": (.java, "src/main/java/demo/Example.java")
+        "java": (.java, "src/main/java/demo/Example.java"),
+        "c": (.c, "src/example.c"), "cpp": (.cpp, "src/example.cpp")
     ]
 
     private let checkedRules = [
@@ -19,7 +20,9 @@ final class RuleExampleSpotCheckTests: XCTestCase {
         "generic-error-message", "test-sleep", "file-name-mismatch", "python-bare-except", "python-debug-print",
         "resource-leak", "test-real-clock", "go-debug-print", "go-unwrapped-error", "rust-unwrap", "rust-debug-print",
         "php-debug-output", "php-loose-comparison", "objc-debug-log", "java-system-out", "java-generic-exception-catch",
-        "java-print-stack-trace"
+        "java-print-stack-trace",
+        "c-gets-usage", "c-unsafe-string-function", "c-debug-print", "c-command-injection", "c-format-string",
+        "cpp-raw-new-delete", "cpp-using-namespace-std", "cpp-debug-print"
     ]
 
     private func reports(_ ruleID: String, in code: String, language: String) throws -> Bool {

@@ -35,7 +35,8 @@ extension TreeSitterQualityCollector {
         return TypeShape(methodCount: methods.count, fieldCount: fields.count, isClass: true)
     }
 
-    /// Counts an Objective-C type's methods (excluding initializers) and its properties and instance variables.
+    /// Counts an Objective-C type's methods (excluding initializers) and its properties and instance variables, or a
+    /// C or C++ type's methods and fields; a struct, union, or enum isn't a class.
     ///
     /// - Parameters:
     ///   - type: The type node, which holds its members.
@@ -43,10 +44,13 @@ extension TreeSitterQualityCollector {
     /// - Returns: The type's shape.
     private func memberShape(of type: Node, declarations: CDeclarationSpec) -> TypeShape {
         let members = declarations.members(of: type)
-        let methods = members.filter { declarations.methodMemberNodeTypes.contains($0.nodeType ?? "") }
+        let methods = members.filter(declarations.isMethod)
             .filter { !quality.initializerNames.contains(ownName(of: $0)) }
         let fields = members.filter { declarations.fieldMemberNodeTypes.contains($0.nodeType ?? "") }
-        return TypeShape(methodCount: methods.count, fieldCount: fields.count, isClass: true)
+            .filter { !declarations.isMethod($0) }
+        return TypeShape(
+            methodCount: methods.count, fieldCount: fields.count, isClass: !declarations.isValueType(type)
+        )
     }
 
     /// Lists a class body's members: its named children, or an Objective-C type's declared members.

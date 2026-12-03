@@ -9,7 +9,7 @@ struct CloneToken: Equatable {
 }
 
 /// The comment and string syntax a language's tokens are read with.
-struct CloneSyntax {
+struct CloneSyntax { // bouncer:disable-line too-many-fields -- one syntax per tokenized language
     let lineComment: [UInt8]
     let blockComment: (open: [UInt8], close: [UInt8])?
     let quotes: Set<UInt8>
@@ -19,6 +19,8 @@ struct CloneSyntax {
     var hashComments = false
     /// Whether `/…/` and `$/…/$` are (slashy) strings and `"` strings interpolate `${…}` code, as in Groovy.
     var slashyStrings = false
+    /// Whether `R"(…)"` and its prefixed spellings are raw strings, as in C++.
+    var rawStrings = false
 
     private typealias Byte = CloneBytes
     private static let slashes = Array("//".utf8), block = (open: Array("/*".utf8), close: Array("*/".utf8))
@@ -49,11 +51,16 @@ struct CloneSyntax {
         lineComment: slashes, blockComment: block, quotes: [Byte.quote, Byte.apostrophe], tripleQuotes: true,
         slashyStrings: true
     )
+    /// C and C++: `//` and `/* */` comments, `"` strings and `'` chars, and C++'s raw strings.
+    private static let cAndCPlusPlus = CloneSyntax(
+        lineComment: slashes, blockComment: block, quotes: [Byte.quote, Byte.apostrophe], tripleQuotes: false,
+        rawStrings: true
+    )
     /// Each tokenized language's syntax; Java's is Groovy's without slashy strings: `//` and `/* */` comments, `"`
     /// strings and `'` chars, and `"""` text blocks.
     private static let byLanguage: [Language: CloneSyntax] = [
         .swift: swift, .typescript: cFamily, .javascript: cFamily, .go: cFamily, .objc: cFamily, .python: python,
-        .rust: rust, .php: php, .groovy: groovy,
+        .rust: rust, .php: php, .groovy: groovy, .c: cAndCPlusPlus, .cpp: cAndCPlusPlus,
         .java: CloneSyntax(lineComment: slashes, blockComment: block, quotes: groovy.quotes, tripleQuotes: true)
     ]
 
@@ -158,6 +165,7 @@ struct CloneTokenizer {
         while index < bytes.count, Self.isWordByte(bytes[index]) || (isNumber && bytes[index] == Byte.dot) {
             index += 1
         }
+        if !isNumber, readRawString(prefixedFrom: start) { return }
         let hash = StableHash.value(bytes[start..<index])
         if isNumber { return emitLiteral(hash) }
         if Self.keywords.contains(hash) { return emit(hash) }
@@ -352,6 +360,36 @@ extension CloneTokenizer {
             cursor += bytes[cursor] == Byte.backslash ? Self.escapeLength : 1
         }
         return nil
+    }
+}
+
+/// C++'s raw strings: `R"(…)"`, `R"tag(…)tag"`, and their `L`, `u`, `U`, and `u8` spellings.
+extension CloneTokenizer {
+    /// The words that open a raw string when a `"` follows them directly.
+    private static let rawPrefixes: Set<[UInt8]> = Set(["R", "LR", "uR", "UR", "u8R"].map { Array($0.utf8) })
+    /// The longest delimiter a raw string may have.
+    private static let maxRawDelimiter = 16
+
+    /// Reads a raw string whose prefix was just read as a word, in a language that has them.
+    ///
+    /// - Parameter start: Where the prefix starts.
+    /// - Returns: Whether there was one.
+    private mutating func readRawString(prefixedFrom start: Int) -> Bool {
+        guard syntax.rawStrings, index < bytes.count, bytes[index] == Byte.quote,
+              Self.rawPrefixes.contains(Array(bytes[start..<index])), let close = rawStringClose() else { return false }
+        let startLine = line
+        advance(to: end(of: close, from: index))
+        emitLiteral(StableHash.value(bytes[start..<index]), line: startLine)
+        return true
+    }
+
+    /// Reads the closing sequence of the raw string whose `"` is at the current position: `)`, its delimiter, `"`.
+    ///
+    /// - Returns: The closing bytes, or `nil` if no `(` follows a short enough delimiter.
+    private func rawStringClose() -> [UInt8]? {
+        let limit = min(bytes.count, index + 2 + Self.maxRawDelimiter)
+        guard let open = bytes[(index + 1)..<limit].firstIndex(of: UInt8(ascii: "(")) else { return nil }
+        return [UInt8(ascii: ")")] + bytes[(index + 1)..<open] + [Byte.quote]
     }
 }
 

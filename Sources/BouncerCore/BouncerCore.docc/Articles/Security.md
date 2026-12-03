@@ -65,13 +65,16 @@ of 192 bits or fewer.
 `c-gets-usage`, `c-unsafe-string-function`, `python-shell-injection`, `js-shell-injection`,
 `go-shell-injection`, `swift-shell-injection`, `rust-shell-injection`, `objc-shell-injection`,
 `php-shell-injection`, `js-eval`, `js-raw-html`, `python-eval-exec`, `php-eval`, `template-injection`,
-`nosql-injection`, `groovy-eval`, `groovy-command-execution`, `jenkins-sh-interpolation`, `java-command-execution`.
+`nosql-injection`, `groovy-eval`, `groovy-command-execution`, `jenkins-sh-interpolation`, `java-command-execution`,
+`c-command-injection`, `c-format-string`.
 
 SQL, shell, and template strings built from variables, code evaluated from strings (Groovy's `Eval` and
 `GroovyShell` included), raw HTML written into the page, unbounded C string functions, request bodies handed to
 NoSQL queries, Java's `Runtime.exec` and `ProcessBuilder` given a command built from strings, and Jenkins `sh` steps that interpolate build parameters or credentials into a double-quoted script.
 A credential interpolated that way is also exposed in the process list and build log, but the fix is the same
-single-quoted script, so the rule sits here.
+single-quoted script, so the rule sits here. In C and C++, a `system` or `popen` command that isn't a literal, and a
+`printf`-family format that isn't one (`printf(message)`, where a `%n` in the text writes to memory), are injections
+too.
 
 ### A06:2025 Insecure Design
 

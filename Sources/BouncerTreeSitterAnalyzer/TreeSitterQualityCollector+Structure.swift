@@ -93,6 +93,7 @@ extension TreeSitterQualityCollector {
     /// - Returns: The field names.
     private func declaredFields(_ members: [Node]) -> Set<String> {
         Set(members.flatMap { member -> [String] in
+            if let names = spec.cDeclarations?.fieldNames(of: member, text: text) { return names }
             guard let cohesion = quality.cohesion, let field = cohesion.fieldNameFields[member.nodeType ?? ""],
                   !holdsFunction(member) else { return [] }
             let holders = cohesion.fieldElementNodeType.map { element in

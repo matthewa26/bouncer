@@ -348,4 +348,12 @@ final class DuplicateCodeTests: XCTestCase {
         try old.write(to: cacheFile, atomically: true, encoding: .utf8)
         XCTAssertNil(JSONFactsStore(repoRoot: repo).cachedFacts(path: "a.swift", contentHash: "h"))
     }
+
+    func testCAndCPlusPlusRawStringsCharsAndCommentsAreRead() {
+        let text = "// c\nint f(int a) { /* d */ return g(R\"tag(x)\" y)tag\", '\"', \"s\"); }\n"
+        let cpp = tokens("a.cpp", text)
+        XCTAssertEqual(cpp.count, 18, "ID ID ( ID ID ) { return ID ( LIT , LIT , LIT ) ; }")
+        XCTAssertEqual(cpp.first?.line, 2)
+        XCTAssertEqual(cpp.map(\.hash), tokens("b.c", "int h(int b) { return k(\"p\", 'q', \"r\"); }").map(\.hash))
+    }
 }

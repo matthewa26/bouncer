@@ -38,7 +38,8 @@ public struct ImportResolvers: Sendable {
         byExtension = resolvers
     }
 
-    /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, PHP, and Groovy.
+    /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, PHP, Groovy, and C and C++,
+    /// which take over `.h` headers and hand an Objective-C header's own imports back to the Objective-C resolver.
     ///
     /// - Parameters:
     ///   - paths: Every indexed file's repo-relative path.
@@ -49,7 +50,8 @@ public struct ImportResolvers: Sendable {
             (JavaScriptImportResolver.extensions, JavaScriptImportResolver(paths: paths, repoRoot: repoRoot)),
             (ObjCImportResolver.extensions, ObjCImportResolver(paths: paths)),
             (PHPImportResolver.extensions, PHPImportResolver(paths: paths, repoRoot: repoRoot)),
-            (GroovyImportResolver.extensions, GroovyImportResolver(paths: paths, repoRoot: repoRoot))
+            (GroovyImportResolver.extensions, GroovyImportResolver(paths: paths, repoRoot: repoRoot)),
+            (CImportResolver.extensions, CImportResolver(paths: paths))
         ]
         return Dictionary(shared.flatMap { extensions, resolver in extensions.map { ($0, resolver) } }) { $1 }
     }

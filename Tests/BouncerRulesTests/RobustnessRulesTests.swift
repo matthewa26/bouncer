@@ -19,7 +19,7 @@ final class RobustnessRulesTests: XCTestCase {
         XCTAssertEqual(lines(csharp, .other("cs"), rule: "empty-catch"), [3, 5])
         XCTAssertEqual(lines(csharp, .java, rule: "empty-catch"), [], "Java's empty-catch comes from the parse tree")
         let cpp = "try {\n  f();\n} catch (...) {\n\n}\n"
-        XCTAssertEqual(lines(cpp, .cpp, rule: "empty-catch"), [3])
+        XCTAssertTrue(lines(cpp, .cpp, rule: "empty-catch").isEmpty) // C++ gets the parse-tree rule
         let ps = "try {\n  Get-Item x\n} catch [System.IO.IOException], [System.Exception] {\n}\ntry { a } catch { }\n"
         XCTAssertEqual(lines(ps, .powershell, rule: "empty-catch"), [3, 5])
         XCTAssertEqual(lines("try { x(); } catch (e: Exception) { }\n", .other("kt"), rule: "empty-catch"), [1])

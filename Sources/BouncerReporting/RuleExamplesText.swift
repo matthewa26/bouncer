@@ -2381,6 +2381,41 @@ int total = sum(items, count);
 return total;
 ```
 
+### `c-command-injection`
+
+```c before
+void list_folder(const char *folder) {
+    char command[256];
+    snprintf(command, sizeof command, "ls %s", folder);
+    system(command);
+}
+```
+
+```c after
+void list_folder(const char *folder) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        execlp("ls", "ls", "--", folder, (char *)NULL);
+        _exit(EXIT_FAILURE);
+    }
+    waitpid(pid, NULL, 0);
+}
+```
+
+### `c-format-string`
+
+```c before
+void log_message(FILE *log, const char *message) {
+    fprintf(log, message);
+}
+```
+
+```c after
+void log_message(FILE *log, const char *message) {
+    fprintf(log, "%s", message);
+}
+```
+
 ### `powershell-invoke-expression`
 
 ```powershell before

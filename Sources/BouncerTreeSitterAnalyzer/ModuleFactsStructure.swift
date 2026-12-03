@@ -119,7 +119,9 @@ class StructureCollector { // bouncer:disable-line parallel-inheritance -- one p
     /// - Returns: The normalized labels.
     private func caseLabels(of node: Node) -> [String] {
         let clauses = TreeWalk.namedChildren(node).flatMap { [$0] + TreeWalk.namedChildren($0) }
-            .filter { ["switch_case", "case_clause", "expression_case", "type_case"].contains($0.nodeType) }
+            .filter {
+                ["switch_case", "case_clause", "expression_case", "type_case", "case_statement"].contains($0.nodeType)
+            }
         return clauses.compactMap(text).flatMap { clause -> [String] in
             let head = clause.dropFirst(clause.hasPrefix("case") ? "case".count : 0).prefix { $0 != ":" }
             return head.split(separator: ",").compactMap { FactText.caseLabel(String($0)) }

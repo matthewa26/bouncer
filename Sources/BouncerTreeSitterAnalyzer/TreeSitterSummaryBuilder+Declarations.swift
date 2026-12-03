@@ -146,6 +146,7 @@ extension TreeSitterSummaryBuilder {
     /// - Returns: The declaration's visibility.
     func visibilityByFileScope(_ node: Node, name: String) -> DeclarationVisibility {
         guard let declarations = spec.cDeclarations else { return .public }
+        if let visibility = cFamilyVisibility(node, name: name) { return visibility }
         if name.hasPrefix("_") || declarations.isFileScoped(node, text: text) { return .private }
         return declarations.selectorMethodNodeTypes.contains(node.nodeType ?? "") ? .internal : .public
     }

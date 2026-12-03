@@ -17,10 +17,11 @@ worth fixing.
 
 Swift, TypeScript (`.ts`, `.mts`, `.cts`, and `.tsx` via the TSX grammar), JavaScript
 (`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, and `Jenkinsfile`s),
-Java, and Objective-C (`.m`, `.mm`, and Objective-C `.h` headers) get most of these rules computed exactly from a real
+Java, Objective-C (`.m`, `.mm`, and Objective-C `.h` headers), C (`.c` and C `.h` headers), and C++ (`.cpp`, `.cc`,
+`.cxx`, `.hpp`, `.hh`, and C++ `.h` headers) get most of these rules computed exactly from a real
 parse tree. In Gradle scripts and Jenkinsfiles, the closures passed to calls are configuration rather than code, so
 `long-closure` skips them, as it skips Spock blocks. Every other supported
-language (zsh, bash, PowerShell, C++, SQL, C, and anything unrecognized) gets the same checks
+language (zsh, bash, PowerShell, SQL, and anything unrecognized) gets the same checks
 computed heuristically instead, from
 indentation and regular expressions rather than a real grammar. The rule IDs, defaults, and
 config keys are identical either way; only the precision of the check differs. `missing-documentation`'s
@@ -29,7 +30,8 @@ determine a declaration's access level, so the heuristic version always behaves 
 regardless of what's configured.
 
 A `.h` header is Objective-C when any line starts with `@interface`, `@protocol`, `@class`,
-`@import`, `#import`, `NS_ASSUME_NONNULL_BEGIN`, or `@property`, and C otherwise. Objective-C++
+`@import`, `#import`, `NS_ASSUME_NONNULL_BEGIN`, or `@property`; C++ when any line starts with `namespace`,
+`template`, `class`, `using namespace`, or an access section (`public:`); and C otherwise. Objective-C++
 (`.mm`) parses with the Objective-C grammar; when more than one declaration in five fails to parse
 (each method of an `@implementation` counts as one declaration), as it does wherever C++ namespaces,
 templates, or `::` appear, the file gets the heuristic checks instead, though its imports still
@@ -409,6 +411,8 @@ mistake in that language, layered on top of the shared rules above:
 | PowerShell | `powershell-plaintext-password` | `-AsPlainText` password conversion (OWASP A07:2025) |
 | C++ | `cpp-raw-new-delete` | Raw `new`/`delete` instead of a smart pointer |
 | C++ | `cpp-using-namespace-std` | File-scope `using namespace std;` |
+| C, C++ | `c-command-injection` | `system`/`popen` (or `std::system`, `_popen`) given a command that isn't a string literal (OWASP A05:2025) |
+| C, C++ | `c-format-string` | A `printf`-family call (`printf`, `fprintf`, `dprintf`, `sprintf`, `snprintf`, `syslog`) whose format is its last argument and isn't a string literal, as in `printf(message)` (OWASP A05:2025) |
 | Java | `java-generic-exception-catch` | Catching `Exception`/`Throwable` broadly (OWASP A10:2025) |
 | Java | `java-print-stack-trace` | `.printStackTrace()` (or to `System.out`/`System.err`) instead of a logger, outside test code |
 | Java | `java-system-out` | `System.out`/`System.err` printing |
@@ -586,6 +590,43 @@ method that turns off DTDs, external entities, or external access (`disallow-doc
 `FEATURE_SECURE_PROCESSING`). The project pass links Java and Groovy imports both ways through package and class
 names under `src/<source set>/java` and `src/<source set>/groovy` roots at any depth, so Maven and Gradle modules
 count. `unused-private-symbol` skips annotated members and the members serialization calls by name.
+
+C and C++ are parsed with tree-sitter too, and get the shared parse-tree rules. A C function, and in C++ a method
+defined in its class or out of line (`void Widget::resize(int n)`, measured as `resize`), a template's function, an
+operator (`operator==`), a constructor, and a destructor (measured as `constructor` and `destructor`) are functions,
+named through their nested declarators; C++ lambdas are nested functions, for `long-closure`. Structs, unions, and
+enums with a body are types (an anonymous one takes its `typedef`'s name), and in C++ classes too; a namespace isn't
+one, and only a class is a class for `data-class`, `god-class`, and `lack-of-cohesion`, where a method reaches a
+field as `this->x` or by its bare name. `if`/`else`, the loops (C++'s range `for` included), each `case`, the
+ternary, C++'s `catch`, and `&&`/`||` are the branches, and C++'s `empty-catch` comes from the parse tree rather
+than the text rule. A `/** */` or `///` comment directly above (or above its `template <…>`) documents a
+declaration. A C function is public unless `static`; a C++ member takes its class's `public:`, `protected:`
+(internal), or `private:` section, with a `class`'s members private and a `struct`'s public until one is written,
+a method defined out of line is internal (its class declares, and documents, it), and a function in an anonymous
+namespace or declared by a test macro is private. `naming-convention` accepts any identifier for C functions and
+types and C++ functions (operators included), and PascalCase or snake_case C++ types. Tests are GoogleTest's
+`TEST`, `TEST_F`, `TEST_P`, and `TYPED_TEST` functions, and the block after a Catch2 or doctest `TEST_CASE` or
+`SCENARIO`, asserting with `EXPECT_…`, `ASSERT_…`, `REQUIRE…`, or `CHECK…`; in C, `test…` functions under a
+`test/` or `tests/` folder or in a `test_*.c` or `*_test.c` file, asserting with Unity's, CMocka's, Check's, or
+CUnit's macros or `assert`. Numbers named by a declaration, an assignment, a `case` label, an enumerator, an
+initializer, an array size, a bit-field width, or a C++ default argument or template argument aren't magic.
+
+C leans on the preprocessor, and the grammar reads code it can't expand as best it can. A definition with no
+function declarator, or with a macro call glued to its declarator (`DECLARE(a) DECLARE(b) int f(void) { … }`), isn't
+measured as a function, and a lone macro name before a declaration (`API_EXPORT int f(void)`) doesn't break it. When
+more than a third of a file's declarations fail to parse otherwise (an `#if` block, include guard, namespace, or
+`extern "C"` is opened to the declarations inside it, and a macro call standing alone isn't one), the file gets the
+heuristic checks instead, though its includes still come from the parse tree. `c-command-injection` and
+`c-format-string` read the parse tree: a string literal, an all-caps macro, or a translation lookup (`_("…")`,
+`gettext`) is constant text, `system(NULL)` only asks whether a shell exists, and a format followed by its own
+arguments, or any `v…printf`, is a wrapper passing its format along, so none of those is flagged.
+
+C and C++ project graphs have one node per header and source pair (`list.h` beside `list.c`), as Objective-C's do.
+A quoted `#include` resolves beside the including file, then under an `include/` or `src/` folder or at the top of
+each folder above it up to the repository root, then to the one file in the project with that path suffix; an
+angle-bracket `#include <…>` is the system's or a package's. So `import-cycle` and `high-fan-out` cover C and C++,
+and the inheritance rules read each C++ class's base classes. `duplicate-code` reads C++'s raw strings
+(`R"(…)"`) as one literal.
 
 ## Project rules
 
@@ -836,7 +877,9 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `arrow-code` | Each nested `if` pushes the real work further right and makes the reader hold every condition at once; returning early on the failure cases keeps the main path flat and easy to follow. |
 | `boolean-name-prefix` | A boolean named `loaded` or `admin` can be mistaken for a value or an object; `isLoaded` or `isAdmin` reads as a yes-or-no question, so conditions like `if isAdmin` explain themselves. |
 | `boolean-parameter` | A call like `save(true, false)` tells the reader nothing about what the flags do, and a flag usually means the function does two jobs that would be clearer as two functions or an enum. |
+| `c-command-injection` | `system` and `popen` hand their whole command to a shell, so a file name or argument with a quote, `;`, or `$(…)` in it becomes shell syntax and runs whatever command its author wrote. |
 | `c-debug-print` | Debug prints left in C code clutter the program's real output, can leak internal values to users or logs, and show the code was committed in the middle of an investigation. |
+| `c-format-string` | `printf` reads its first text as instructions, so a `%s` or `%x` in text that came from outside reads the stack and a `%n` writes to memory, turning a log line into a way to leak secrets or take over the program. |
 | `c-gets-usage` | `gets` can't know how big its buffer is, so any longer line overwrites nearby memory; an attacker who controls the input can crash the program or take over what it runs. |
 | `c-unsafe-string-function` | `strcpy`, `strcat` and `sprintf` write until the source ends, not until the buffer is full, so oversized input overflows memory that an attacker can use to crash the program or run their own code. |
 | `change-coupling` | Two files that keep changing together without referencing each other hide a dependency: someone editing one won't know to update the other, and the mismatch surfaces later as a bug. |

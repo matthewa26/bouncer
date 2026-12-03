@@ -219,9 +219,10 @@ enum ProjectUnits {
     /// Groups extensions into language families whose types can inherit from one another.
     ///
     /// - Parameter path: A file path.
-    /// - Returns: `swift`, `js`, `py`, `go`, or the extension.
+    /// - Returns: `swift`, `js`, `py`, `go`, `c` for C's and C++'s sources and headers, or the extension.
     static func family(of path: String) -> String {
         let ext = (path as NSString).pathExtension.lowercased()
+        if CImportResolver.extensions.contains(ext) { return "c" }
         return JavaScriptImportResolver.extensions.contains(ext) ? "js" : ext
     }
 

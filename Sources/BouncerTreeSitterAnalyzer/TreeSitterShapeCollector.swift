@@ -344,10 +344,13 @@ extension TreeSitterQualityCollector {
     /// - Parameters:
     ///   - node: Any node in a function body.
     ///   - type: Its type.
-    /// - Returns: The names it declares; a destructuring pattern counts once where the language says so.
+    /// - Returns: The names it declares; a destructuring pattern counts once where the language says so. A node the
+    ///   `LocalSpec` doesn't list is left to the language's roles, such as a shell's `local`.
     func localNames(of node: Node, type: String) -> [String] {
         let locals = quality.shapes.locals
-        guard let entry = locals.declarationNodeTypes[type] else { return [] }
+        guard let entry = locals.declarationNodeTypes[type] else {
+            return spec.roles?.localNames(of: node, text: text) ?? []
+        }
         guard let field = entry else { return identifiers(in: node) }
         guard let target = node.child(byFieldName: field) else { return [] }
         if target.nodeType == "identifier" { return identifiers(in: target, includingSelf: true) }

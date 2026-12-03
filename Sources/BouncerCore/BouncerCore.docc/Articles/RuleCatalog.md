@@ -10,11 +10,12 @@ worth fixing.
 
 Swift, TypeScript (`.ts`, `.mts`, `.cts`, and `.tsx` via the TSX grammar), JavaScript
 (`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, and `Jenkinsfile`s),
-Java, Objective-C (`.m`, `.mm`, and Objective-C `.h` headers), C (`.c` and C `.h` headers), and C++ (`.cpp`, `.cc`,
+Java, bash (`.sh`, `.bash`, and scripts with no extension whose `#!` line runs `sh`, `bash`, `dash`,
+or `ksh`), zsh (`.zsh`, or a `zsh` `#!` line), Objective-C (`.m`, `.mm`, and Objective-C `.h` headers), C (`.c` and C `.h` headers), and C++ (`.cpp`, `.cc`,
 `.cxx`, `.hpp`, `.hh`, and C++ `.h` headers) get most of these rules computed exactly from a real
 parse tree. In Gradle scripts and Jenkinsfiles, the closures passed to calls are configuration rather than code, so
 `long-closure` skips them, as it skips Spock blocks. Every other supported
-language (zsh, bash, PowerShell, SQL, and anything unrecognized) gets the same checks
+language (PowerShell, SQL, and anything unrecognized) gets the same checks
 computed heuristically instead, from
 indentation and regular expressions rather than a real grammar. The rule IDs, defaults, and
 config keys are identical either way; only the precision of the check differs. `missing-documentation`'s
@@ -29,6 +30,12 @@ A `.h` header is Objective-C when any line starts with `@interface`, `@protocol`
 (each method of an `@implementation` counts as one declaration), as it does wherever C++ namespaces,
 templates, or `::` appear, the file gets the heuristic checks instead, though its imports still
 come from the parse tree.
+
+zsh has no maintained grammar, so it parses with the bash grammar. zsh that is also valid bash (`setopt`,
+`typeset`, `[[ ]]` tests, `${0:A:h}`) parses cleanly and gets the parse-tree checks; a zsh file with any parse
+error, as zsh-only syntax such as `${(j:,:)array}`, a glob qualifier like `*.txt(N)`, or `$+commands[git]` causes,
+gets the heuristic checks instead, since the grammar's recovery from one such construct can swallow the rest of the
+file. Its `source` edges still come from the parse tree.
 
 ## Code smells
 
@@ -366,9 +373,10 @@ mistake in that language, layered on top of the shared rules above:
 
 | Language | Rule ID | Checks |
 |---|---|---|
-| bash/zsh | `shell-unquoted-variable` | An unquoted `$variable` expansion |
+| bash/zsh | `shell-unquoted-variable` | An unquoted `$variable` expansion between spaces; from the parse tree, also one an `rm`, `mv`, `cp`, `chmod`, or `chown` takes as part of a word (`rm -rf $dir/build`) |
 | bash/zsh | `shell-eval-usage` | `eval` usage (OWASP A05:2025) |
 | bash/zsh | `shell-debug-trace` | `set -x` tracing left on |
+| bash/zsh | `shell-unchecked-cd` | A `cd` or `pushd` whose failure nothing checks (no `|| exit`, `&&`, or `if`), in a script without `set -e` |
 | Python | `python-bare-except` | A bare `except:` clause (OWASP A10:2025) |
 | Python | `python-mutable-default-arg` | A mutable (`[]`/`{}`) default argument |
 | Python | `python-debug-print` | A `print(...)` statement, except in a program: a file with a top-level `if __name__ == "__main__":` guard or a `python` shebang, whose prints are its output |
@@ -620,6 +628,17 @@ each folder above it up to the repository root, then to the one file in the proj
 angle-bracket `#include <…>` is the system's or a package's. So `import-cycle` and `high-fan-out` cover C and C++,
 and the inheritance rules read each C++ class's base classes. `duplicate-code` reads C++'s raw strings
 (`R"(…)"`) as one literal.
+
+The shell checks read the parse tree. `shell-unchecked-cd` counts a `cd` as checked when it's the left side of `&&` or
+`||` (`cd "$dir" || exit`, `cd build && make`) or an `if`, `elif`, `while`, or `until` condition (`if ! cd "$dir"`),
+looked through `!` and redirections; a bare `cd` (home) isn't flagged, and a script that runs `set -e` (alone or as
+`set -euo pipefail`), `set -o errexit`, `setopt err_exit`, or `-e` on its `#!` line has every `cd` checked for it.
+`shell-unquoted-variable` runs as a text pattern on every shell line; the parse tree adds unquoted expansions (`$x`,
+`${x}`, `$1`, `$@`, but not `$#`, `$?`, or `${#x}`) that `rm`, `mv`, `cp`, `chmod`, or `chown` (directly or after
+`sudo`) takes as an argument or inside one, on lines the pattern doesn't already flag. zsh doesn't split or glob an
+expansion unless told to, so the parse-tree part skips `.zsh` files. Magic numbers in shell code are the ones a test
+compares or a C-style `for` bounds (`[[ $tries -gt 5 ]]`, `(( n > 99 ))`); a command's arguments (`exit 3`,
+`sleep 30`), assignments, redirections, `case` patterns, `for` lists, and `${x:0:8}` slices name theirs.
 
 ## Project rules
 
@@ -1033,6 +1052,7 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `shared-mutable-state` | State changed from several threads or async tasks without a lock can be read half-updated or overwritten, causing intermittent bugs that are very hard to reproduce. |
 | `shell-debug-trace` | `set -x` prints every command with its variables expanded, so secrets and tokens land in CI logs and terminals, and the trace buries the messages that matter. |
 | `shell-eval-usage` | `eval` re-parses its arguments as shell code, so any variable inside it that holds outside input, such as a filename or argument, becomes commands an attacker can choose. |
+| `shell-unchecked-cd` | A `cd` that fails leaves the script in the folder it was in, so the commands after it, such as `rm -rf *` or a build, run against the wrong files. |
 | `shell-unquoted-variable` | An unquoted `$var` is split on spaces and expanded as a wildcard, so a filename with a space or `*` becomes several arguments, and a command like `rm $dir/*` can delete the wrong files. |
 | `short-crypto-key` | RSA or DSA keys under 2048 bits and curves of 192 bits or fewer are within reach of today's computing power, letting an attacker decrypt data or forge signatures. |
 | `short-identifier` | One-letter names force readers to work out what each variable holds from the surrounding code, which slows reading and makes mix-ups easy. |

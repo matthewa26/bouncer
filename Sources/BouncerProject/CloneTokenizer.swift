@@ -17,10 +17,8 @@ struct CloneSyntax { // bouncer:disable-line too-many-fields -- one syntax per t
     let tripleQuotes: Bool
     /// Whether `#` also opens a line comment, unless it opens a `#[` attribute, as in PHP.
     var hashComments = false
-    /// Whether `/…/` and `$/…/$` are (slashy) strings and `"` strings interpolate `${…}` code, as in Groovy.
-    var slashyStrings = false
-    /// Whether `R"(…)"` and its prefixed spellings are raw strings, as in C++.
-    var rawStrings = false
+    /// The language's own string and comment rules, beyond the ones above.
+    var dialect = CloneDialect.plain
 
     private typealias Byte = CloneBytes
     private static let slashes = Array("//".utf8), block = (open: Array("/*".utf8), close: Array("*/".utf8))
@@ -49,18 +47,18 @@ struct CloneSyntax { // bouncer:disable-line too-many-fields -- one syntax per t
     /// Groovy: `//` and `/* */` comments; `"` (GString) and `'` strings, triple-quoted or not; and slashy strings.
     private static let groovy = CloneSyntax(
         lineComment: slashes, blockComment: block, quotes: [Byte.quote, Byte.apostrophe], tripleQuotes: true,
-        slashyStrings: true
+        dialect: .groovy
     )
     /// C and C++: `//` and `/* */` comments, `"` strings and `'` chars, and C++'s raw strings.
     private static let cAndCPlusPlus = CloneSyntax(
         lineComment: slashes, blockComment: block, quotes: [Byte.quote, Byte.apostrophe], tripleQuotes: false,
-        rawStrings: true
+        dialect: .cpp
     )
     /// Each tokenized language's syntax; Java's is Groovy's without slashy strings: `//` and `/* */` comments, `"`
     /// strings and `'` chars, and `"""` text blocks.
     private static let byLanguage: [Language: CloneSyntax] = [
         .swift: swift, .typescript: cFamily, .javascript: cFamily, .go: cFamily, .objc: cFamily, .python: python,
-        .rust: rust, .php: php, .groovy: groovy, .c: cAndCPlusPlus, .cpp: cAndCPlusPlus,
+        .rust: rust, .php: php, .groovy: groovy, .c: cAndCPlusPlus, .cpp: cAndCPlusPlus, .bash: shell, .zsh: shell,
         .java: CloneSyntax(lineComment: slashes, blockComment: block, quotes: groovy.quotes, tripleQuotes: true)
     ]
 
@@ -71,6 +69,27 @@ struct CloneSyntax { // bouncer:disable-line too-many-fields -- one syntax per t
     static func of(_ language: Language) -> CloneSyntax? {
         byLanguage[language]
     }
+}
+
+/// A language's own string and comment rules, beyond line and block comments, quotes, and triple quotes.
+enum CloneDialect {
+    /// No rules of its own.
+    case plain
+    /// Groovy: `/…/` and `$/…/$` are (slashy) strings, and `"` strings interpolate `${…}` code.
+    case groovy
+    /// A shell: `#` opens a comment only at the start of a word (not in `$#` or `${x#y}`), `'…'` takes no escapes
+    /// (`$'…'` does), quoted strings may span lines, and `<<EOF` opens a heredoc.
+    case shell
+    /// C and C++: `R"(...)"` and its prefixed spellings are raw strings, as C++ has them.
+    case cpp
+}
+
+extension CloneSyntax {
+    /// bash and zsh: `#` comments, `"`, `'`, `$'…'`, and `` ` `` strings, and heredocs.
+    static let shell = CloneSyntax(
+        lineComment: [CloneBytes.hash], blockComment: nil,
+        quotes: [CloneBytes.quote, CloneBytes.apostrophe, CloneBytes.backtick], tripleQuotes: false, dialect: .shell
+    )
 }
 
 /// Splits source text into normalized tokens for clone detection, language-neutrally.
@@ -103,6 +122,8 @@ struct CloneTokenizer {
     private var index = 0
     private var line = 1
     private var tokens: [CloneToken] = []
+    /// The heredocs opened on the current line, whose bodies start on the next one.
+    private var heredocs: [CloneHeredoc] = []
 
     /// Creates a tokenizer over one file's bytes.
     ///
@@ -135,6 +156,7 @@ struct CloneTokenizer {
         if byte <= Byte.space {
             line += byte == Byte.newline ? 1 : 0
             index += 1
+            skipHeredocBodies(after: byte)
         } else if !readSlashyString() {
             readToken(startingWith: byte)
         }
@@ -147,7 +169,7 @@ struct CloneTokenizer {
         if Self.isWordByte(byte) {
             readWord(startingWith: byte)
         } else if !skipComment() && !readString() {
-            readPunctuation()
+            readOperator()
         }
     }
 
@@ -176,7 +198,7 @@ struct CloneTokenizer {
     ///
     /// - Returns: Whether there was one.
     private mutating func skipComment() -> Bool {
-        if matches(syntax.lineComment, at: index) || opensHashComment() {
+        if opensLineComment() || opensHashComment() {
             advance(to: bytes[index...].firstIndex(of: Byte.newline) ?? bytes.count)
             return true
         }
@@ -206,15 +228,16 @@ struct CloneTokenizer {
         return true
     }
 
-    /// Finds the end of a single-line string; an unterminated one ends at the line break.
+    /// Finds the end of a single-line string; an unterminated one ends at the line break, except in a shell, where
+    /// strings span lines and a plain `'…'` takes no escapes.
     ///
     /// - Parameter quote: The opening quote.
     /// - Returns: The index just past the closing quote.
     private func closingQuote(_ quote: UInt8) -> Int {
         var cursor = index + 1
         while cursor < bytes.count, bytes[cursor] != quote {
-            if bytes[cursor] == Byte.newline && quote != UInt8(ascii: "`") { return cursor }
-            cursor = position(after: cursor, in: quote)
+            if endsAtLineBreak(cursor, quote: quote) { return cursor }
+            cursor = stringPosition(after: cursor, in: quote)
         }
         return min(cursor + 1, bytes.count)
     }
@@ -228,7 +251,7 @@ struct CloneTokenizer {
     /// - Returns: The position just past the piece.
     private func position(after cursor: Int, in quote: UInt8) -> Int {
         if bytes[cursor] == Byte.backslash { return cursor + Self.escapeLength }
-        guard syntax.slashyStrings, quote == Byte.quote, matches(Self.interpolationOpen, at: cursor) else {
+        guard syntax.dialect == .groovy, quote == Byte.quote, matches(Self.interpolationOpen, at: cursor) else {
             return cursor + 1
         }
         return interpolationEnd(from: cursor + Self.interpolationOpen.count)
@@ -322,7 +345,7 @@ extension CloneTokenizer {
     ///
     /// - Returns: Whether there was one.
     private mutating func readSlashyString() -> Bool {
-        guard syntax.slashyStrings, let end = slashyStringEnd() else { return false }
+        guard syntax.dialect == .groovy, let end = slashyStringEnd() else { return false }
         let start = index, startLine = line
         advance(to: end)
         emitLiteral(StableHash.value(bytes[start..<index]), line: startLine)
@@ -375,7 +398,7 @@ extension CloneTokenizer {
     /// - Parameter start: Where the prefix starts.
     /// - Returns: Whether there was one.
     private mutating func readRawString(prefixedFrom start: Int) -> Bool {
-        guard syntax.rawStrings, index < bytes.count, bytes[index] == Byte.quote,
+        guard syntax.dialect == .cpp, index < bytes.count, bytes[index] == Byte.quote,
               Self.rawPrefixes.contains(Array(bytes[start..<index])), let close = rawStringClose() else { return false }
         let startLine = line
         advance(to: end(of: close, from: index))
@@ -390,6 +413,125 @@ extension CloneTokenizer {
         let limit = min(bytes.count, index + 2 + Self.maxRawDelimiter)
         guard let open = bytes[(index + 1)..<limit].firstIndex(of: UInt8(ascii: "(")) else { return nil }
         return [UInt8(ascii: ")")] + bytes[(index + 1)..<open] + [Byte.quote]
+    }
+}
+
+/// A heredoc whose body starts on the next line: its delimiter, and whether `<<-` lets the closing line be indented
+/// with tabs.
+struct CloneHeredoc {
+    let delimiter: [UInt8]
+    let stripsTabs: Bool
+}
+
+/// A shell's comments, strings, and heredocs, and the line breaks that end other languages' strings.
+extension CloneTokenizer {
+    /// What opens a heredoc; a third `<` would make it a here-string (`<<<`) instead.
+    private static let heredocOpen = Array("<<".utf8)
+    /// What follows `<<` to let the closing line be indented with tabs, and may appear in a delimiter.
+    private static let heredocDash = UInt8(ascii: "-")
+    /// The bytes before a `#` that make it start a word, and so a comment: line breaks, blanks, and separators.
+    private static let wordStarts = Set(" \t\r\n;&|()".utf8)
+    /// The quotes and backslash a heredoc's delimiter may be written with (`<<'EOF'`, `<<"EOF"`, `<<\EOF`).
+    private static let delimiterQuotes = Set("'\"\\".utf8)
+
+    /// Reports whether a line comment opens at the current position; a shell's `#` opens one only at the start of a
+    /// word.
+    ///
+    /// - Returns: Whether one opens here.
+    private func opensLineComment() -> Bool {
+        guard matches(syntax.lineComment, at: index) else { return false }
+        return syntax.dialect != .shell || index == 0 || Self.wordStarts.contains(bytes[index - 1])
+    }
+
+    /// Reports whether a line break ends an unterminated string: one that isn't a backtick string, outside a shell,
+    /// where strings span lines.
+    ///
+    /// - Parameters:
+    ///   - cursor: A position inside the string.
+    ///   - quote: The string's opening quote.
+    /// - Returns: Whether the string ends here.
+    private func endsAtLineBreak(_ cursor: Int, quote: UInt8) -> Bool {
+        bytes[cursor] == Byte.newline && quote != Byte.backtick && syntax.dialect != .shell
+    }
+
+    /// Steps past one piece of a string's contents, where a shell's `'…'` takes no escapes (`$'…'` does).
+    ///
+    /// - Parameters:
+    ///   - cursor: The piece's position.
+    ///   - quote: The string's opening quote.
+    /// - Returns: The position just past the piece.
+    private func stringPosition(after cursor: Int, in quote: UInt8) -> Int {
+        let isRaw = syntax.dialect == .shell && quote == Byte.apostrophe
+            && (index == 0 || bytes[index - 1] != Byte.dollar)
+        return isRaw ? cursor + 1 : position(after: cursor, in: quote)
+    }
+
+    /// Reads a shell heredoc's opening, or else one punctuation character.
+    private mutating func readOperator() {
+        if !readHeredocStart() { readPunctuation() }
+    }
+
+    /// Reads a heredoc's `<<EOF` or `<<-'EOF'` as one token, noting its delimiter so its body is skipped from the
+    /// next line.
+    ///
+    /// - Returns: Whether one starts here.
+    private mutating func readHeredocStart() -> Bool {
+        let afterOpen = index + Self.heredocOpen.count
+        guard syntax.dialect == .shell, matches(Self.heredocOpen, at: index), afterOpen < bytes.count,
+              bytes[afterOpen] != Byte.angle else { return false }
+        return noteHeredoc(openedBefore: afterOpen)
+    }
+
+    /// Reads a heredoc's optional `-`, its delimiter, and the quote closing it, notes the heredoc, and emits the `<<`.
+    ///
+    /// - Parameter afterOpen: The position just past `<<`.
+    /// - Returns: Whether there was a delimiter; a bare `<<` is punctuation.
+    private mutating func noteHeredoc(openedBefore afterOpen: Int) -> Bool {
+        let stripsTabs = bytes[afterOpen] == Self.heredocDash
+        let start = delimiterStart(from: afterOpen + (stripsTabs ? 1 : 0))
+        let end = bytes[start...].firstIndex { !Self.isWordByte($0) && $0 != Self.heredocDash } ?? bytes.count
+        guard end > start else { return false }
+        heredocs.append(CloneHeredoc(delimiter: Array(bytes[start..<end]), stripsTabs: stripsTabs))
+        emit(StableHash.value(Self.heredocOpen))
+        index = end + (end < bytes.count && Self.delimiterQuotes.contains(bytes[end]) ? 1 : 0)
+        return true
+    }
+
+    /// Skips the blanks and opening quote before a heredoc's delimiter.
+    ///
+    /// - Parameter position: Just past `<<` or `<<-`.
+    /// - Returns: Where the delimiter word starts.
+    private func delimiterStart(from position: Int) -> Int {
+        bytes[position...].firstIndex { $0 != Byte.space && !Self.delimiterQuotes.contains($0) } ?? bytes.count
+    }
+
+    /// After a line break, skips the bodies of the heredocs opened on the line it ended, each as one literal,
+    /// through its closing delimiter line.
+    ///
+    /// - Parameter byte: The whitespace byte just read.
+    private mutating func skipHeredocBodies(after byte: UInt8) {
+        guard byte == Byte.newline else { return }
+        for heredoc in heredocs {
+            let start = index, startLine = line
+            advance(to: end(of: heredoc))
+            emitLiteral(StableHash.value(bytes[start..<index]), line: startLine)
+        }
+        heredocs.removeAll()
+    }
+
+    /// Finds the end of a heredoc body: just past the line holding only its delimiter (after tabs, for `<<-`).
+    ///
+    /// - Parameter heredoc: The heredoc.
+    /// - Returns: The position after that line, or the end of input if it never comes.
+    private func end(of heredoc: CloneHeredoc) -> Int {
+        var lineStart = index
+        while lineStart < bytes.count {
+            let lineEnd = bytes[lineStart...].firstIndex(of: Byte.newline) ?? bytes.count
+            let text = bytes[lineStart..<lineEnd].drop { heredoc.stripsTabs && $0 == Byte.tab }
+            if text.elementsEqual(heredoc.delimiter) { return min(lineEnd + 1, bytes.count) }
+            lineStart = lineEnd + 1
+        }
+        return bytes.count
     }
 }
 
@@ -428,6 +570,7 @@ enum CloneBytes {
     static let hash = UInt8(ascii: "#"), openBracket = UInt8(ascii: "[")
     static let slash = UInt8(ascii: "/"), quote = UInt8(ascii: "\""), apostrophe = UInt8(ascii: "'")
     static let backtick = UInt8(ascii: "`")
+    static let tab = UInt8(ascii: "\t"), angle = UInt8(ascii: "<")
     static let openBrace = UInt8(ascii: "{"), closeBrace = UInt8(ascii: "}")
     static let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
     static let lowercaseLetters = UInt8(ascii: "a")...UInt8(ascii: "z")

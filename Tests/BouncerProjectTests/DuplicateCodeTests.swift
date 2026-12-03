@@ -128,6 +128,17 @@ final class DuplicateCodeTests: XCTestCase {
         XCTAssertEqual(tokens("a.groovy", "def h = a / b / c\nh /= 2").count, 12, "division, not strings")
     }
 
+    func testShellCommentsStringsAndHeredocs() {
+        let text = "#!/bin/bash\n# note\nn=$# x=${y#pre} # trailing\necho 'a\\' \"b\nc\" $'d\\'e'\n"
+            + "cat <<-'EOF' | sort\n\tbody $x \"unclosed\n\tEOF\ndone\n"
+        let shell = tokens("a.sh", text)
+        XCTAssertEqual(shell.count, 23, "ID = ID # ID = ID { ID # ID } ID LIT LIT ID LIT ID << | ID LIT ID")
+        XCTAssertEqual(shell.first?.line, 3)
+        XCTAssertEqual(shell.last?.line, 9)
+        XCTAssertEqual(shell.dropLast().last?.line, 7, "the heredoc body is one literal")
+        XCTAssertEqual(shell.map(\.hash), tokens("b.zsh", text.replacingOccurrences(of: "sort", with: "uniq")).map(\.hash))
+    }
+
     func testFindsCopiesAcrossGroovyFiles() {
         let groovy = (0..<8).map {
             "def total\($0)(List items, int floor) {\n    items.findAll { it > floor }.sum() * \($0) ?: \"none\"\n}\n"

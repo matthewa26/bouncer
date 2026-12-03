@@ -29,6 +29,7 @@ extension TreeSitterQualityCollector {
     ///   - type: Its type.
     /// - Returns: The `else` node to report at, or `nil`.
     func elseAfterExit(_ node: Node, type: String) -> Node? {
+        if !conventions.ifClauseNodeTypes.isEmpty { return clauseAfterExit(node, type: type) }
         let alternativeField = quality.complexity.alternativeField ?? "alternative"
         guard type == conventions.ifNodeType, let alternative = node.child(byFieldName: alternativeField),
               let consequence = node.child(byFieldName: quality.flow?.consequenceField ?? "consequence"),
@@ -244,6 +245,6 @@ extension TreeSitterQualityCollector {
     /// - Returns: Whether it matches the language's import call.
     private func isImportCall(_ node: Node) -> Bool {
         guard let call = spec.importCall, node.nodeType == call.nodeType else { return false }
-        return node.child(byFieldName: "function").flatMap(text).map(call.functionNames.contains) ?? false
+        return node.child(byFieldName: call.calleeField).flatMap(text).map(call.functionNames.contains) ?? false
     }
 }

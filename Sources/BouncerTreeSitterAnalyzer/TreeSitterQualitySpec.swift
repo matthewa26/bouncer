@@ -35,6 +35,9 @@ struct FieldMatch: Sendable {
 struct ConventionSpec: Sendable {
     /// `if` nodes whose `consequence` field ends in a jump while an `alternative` field follows.
     var ifNodeType: String?
+    /// An `if`'s `elif` and `else` clauses, for a grammar that keeps the `then` branch's statements as the `if`'s own
+    /// children rather than in a `consequence` field, as bash does.
+    var ifClauseNodeTypes: Set<String> = []
     /// Declarations that create mutable globals, keyed by node type; a non-nil value is the keyword
     /// the declaration must start with, such as `let` (to skip `const`).
     var mutableGlobalNodes: [String: String?] = [:]
@@ -148,6 +151,9 @@ struct StatementSpec: Sendable {
     var wrapperNodeTypes: Set<String> = []
     /// The `catch` node's field holding its block, such as Groovy's `catch_body` on a `try_statement`.
     var catchBodyField = "body"
+    /// Commands that jump, matched by their name field, such as a shell's `return` and `exit`, which the grammar reads
+    /// as plain commands.
+    var jumpCalls: [FieldMatch] = []
 }
 
 /// Number literals, and which surrounding constructs give a number a name.
@@ -156,6 +162,9 @@ struct NumberSpec: Sendable {
     let allowed: Set<String>
     let namingParents: Set<String>
     let transparentParents: Set<String>
+    /// Operands whose value is a count, such as a shell's `$#` (the number of arguments): a number compared with one
+    /// is the count expected, not a magic number.
+    var countOperands: Set<String> = []
 }
 
 /// A node type that always marks a smell, optionally only when its text matches exactly.

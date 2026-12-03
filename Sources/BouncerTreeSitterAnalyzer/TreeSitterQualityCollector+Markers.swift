@@ -27,7 +27,8 @@ extension TreeSitterQualityCollector {
         let spec = quality.statements
         guard spec.blockNodeTypes.contains(type) else { return nil }
         let children = (0..<node.namedChildCount).compactMap { node.namedChild(at: $0) }
-        guard let jump = children.firstIndex(where: { spec.jumpNodeTypes.contains(statementType(of: $0)) }) else {
+        let jumps = children.map { spec.jumpNodeTypes.contains(statementType(of: $0)) || isJumpCall($0) }
+        guard let jump = jumps.firstIndex(of: true) else {
             return nil
         }
         return children[(jump + 1)...].first { !spec.hoistedNodeTypes.contains($0.nodeType ?? "") }
@@ -96,7 +97,7 @@ extension TreeSitterQualityCollector {
     /// - Returns: Whether it's a magic number.
     private func isMagicNumber(_ node: Node) -> Bool {
         guard let value = text(node), !quality.numbers.allowed.contains(value) else { return false }
-        return !isNamed(node)
+        return !isNamed(node) && !comparesWithCount(node)
     }
 
     /// Walks up through arithmetic, grouping, and call arguments to see whether something names a number.

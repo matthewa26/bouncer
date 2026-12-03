@@ -75,6 +75,10 @@ public enum LanguageProfiles {
         ]
     )
 
+    /// An unquoted `$name` with whitespace on both sides, which `shell-unquoted-variable` flags on any line; the
+    /// parse-tree check adds the ones a destructive command takes as part of a word, such as `rm -rf $dir/build`.
+    public static let shellUnquotedVariablePattern = #"\s\$[A-Za-z_]\w*\s"#
+
     private static let shell = LanguageProfile(
         lineCommentPrefixes: ["#"],
         functionStartPattern: #"^\s*(function\s+\w+|\w+\s*\(\)\s*\{)"#,
@@ -89,7 +93,7 @@ public enum LanguageProfiles {
         ],
         extraPatternRules: [
             PatternRuleSpec(
-                id: "shell-unquoted-variable", pattern: #"\s\$[A-Za-z_]\w*\s"#,
+                id: "shell-unquoted-variable", pattern: shellUnquotedVariablePattern,
                 message: "Unquoted variable expansion can split on whitespace or glob; wrap it in quotes."
             ),
             PatternRuleSpec(

@@ -11,7 +11,7 @@ final class RuleExampleSpotCheckTests: XCTestCase {
         "python": (.python, "app/example.py"), "go": (.go, "pkg/example.go"), "rust": (.rust, "src/example.rs"),
         "php": (.php, "src/Example.php"), "objc": (.objc, "Sources/Example.m"),
         "java": (.java, "src/main/java/demo/Example.java"),
-        "c": (.c, "src/example.c"), "cpp": (.cpp, "src/example.cpp")
+        "c": (.c, "src/example.c"), "cpp": (.cpp, "src/example.cpp"), "bash": (.bash, "scripts/example.sh")
     ]
 
     private let checkedRules = [
@@ -22,7 +22,7 @@ final class RuleExampleSpotCheckTests: XCTestCase {
         "php-debug-output", "php-loose-comparison", "objc-debug-log", "java-system-out", "java-generic-exception-catch",
         "java-print-stack-trace",
         "c-gets-usage", "c-unsafe-string-function", "c-debug-print", "c-command-injection", "c-format-string",
-        "cpp-raw-new-delete", "cpp-using-namespace-std", "cpp-debug-print"
+        "cpp-raw-new-delete", "cpp-using-namespace-std", "cpp-debug-print", "shell-unchecked-cd", "shell-unquoted-variable"
     ]
 
     private func reports(_ ruleID: String, in code: String, language: String) throws -> Bool {

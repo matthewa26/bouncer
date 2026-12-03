@@ -48,6 +48,8 @@ enum VisibilityConvention: Sendable {
 struct ImportCall: Sendable {
     let nodeType: String
     let functionNames: Set<String>
+    /// The call's field naming what it calls, such as a shell command's `name` (`source ./lib.sh`).
+    var calleeField = "function"
 }
 
 /// The tree-sitter node types and conventions one language's analyzer needs.
@@ -98,6 +100,9 @@ public struct TreeSitterLanguageSpec: Sendable {
     /// The access a declaration without an access modifier has, under `VisibilityConvention.accessModifier`: public
     /// in PHP and Groovy, and internal in Java, whose package-private level sits between public and private.
     var omittedAccess = DeclarationVisibility.public
+    /// The share of a file's top-level declarations that may contain a parse error before the analyzer's fallback
+    /// takes the file, for a grammar without a `CDeclarationSpec`, such as zsh read with the bash grammar.
+    var maxErrorShare: Double?
 
     /// Picks the grammar for a file, honoring any per-extension override.
     ///
@@ -216,17 +221,24 @@ protocol NodeRoles: Sendable {
     ///   - text: Reads a node's source text.
     /// - Returns: Whether to count it as a branch.
     func isBranch(_ node: Node, text: (Node) -> String?) -> Bool
-}
 
-extension NodeRoles {
-    /// Reports whether a node of a decision or switch-branch node type is a branch; any is, unless a grammar gives a
-    /// `case` and a `default` one node type, as Java does.
+    /// Reads the local variable names a node the `LocalSpec` doesn't list declares, for a grammar whose declarations it
+    /// can't describe, such as a shell's `local a=1 b`.
     ///
     /// - Parameters:
-    ///   - node: The node.
+    ///   - node: Any node in a function body.
     ///   - text: Reads a node's source text.
-    /// - Returns: Whether to count it as a branch.
-    func isBranch(_ node: Node, text: (Node) -> String?) -> Bool { true }
+    /// - Returns: The names, or `nil` to read the node by the `LocalSpec`.
+    func localNames(of node: Node, text: (Node) -> String?) -> [String]?
+
+    /// Reports whether a node of a switch node type is a switch the branch-count rules judge, rather than one a
+    /// language uses for something else, such as a shell script dispatching on its command-line arguments.
+    ///
+    /// - Parameters:
+    ///   - node: The switch.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Whether to count its branches.
+    func isSwitch(_ node: Node, text: (Node) -> String?) -> Bool
 }
 
 /// Reads a binary expression's operator.

@@ -92,7 +92,7 @@ final class TreeSitterSummaryBuilder {
         if spec.isFunction(node, text: text) { collectFunction(node) }
         if spec.isType(node, text: text) { collectType(node) }
         if let field = spec.typeExtensionNodeTypes[type] { collectExtension(node, typeField: field) }
-        if spec.switchNodeTypes.contains(type) { collectSwitch(node) }
+        if spec.switchNodeTypes.contains(type), spec.roles?.isSwitch(node, text: text) ?? true { collectSwitch(node) }
         if spec.importNodeTypes.contains(type) || isImportCall(node, type: type) { importCount += 1 }
         collectMarkers(node, type: type)
     }
@@ -152,7 +152,7 @@ final class TreeSitterSummaryBuilder {
     /// - Returns: Whether it matches this language's import call, if it has one.
     private func isImportCall(_ node: Node, type: String) -> Bool {
         guard let call = spec.importCall, type == call.nodeType else { return false }
-        guard let callee = node.child(byFieldName: "function").flatMap(text) else { return false }
+        guard let callee = node.child(byFieldName: call.calleeField).flatMap(text) else { return false }
         return call.functionNames.contains(callee)
     }
 

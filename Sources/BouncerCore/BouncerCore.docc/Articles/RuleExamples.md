@@ -2009,6 +2009,18 @@ set -euxo pipefail
 set -euo pipefail
 ```
 
+### `shell-unchecked-cd`
+
+```bash before
+cd "$build_dir"
+rm -rf ./*
+```
+
+```bash after
+cd "$build_dir" || exit 1
+rm -rf ./*
+```
+
 ### `python-bare-except`
 
 ```python before

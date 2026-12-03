@@ -2,10 +2,10 @@ import Foundation
 
 /// A source language Bouncer can analyze.
 ///
-/// Swift, Python, Go, TypeScript, JavaScript, Objective-C, Rust, PHP, and Groovy are analyzed through
-/// a real syntax tree. Every other case is analyzed heuristically, and `.other` exists
-/// so a file in an unrecognized language is still given a best-effort pass
-/// instead of being skipped outright.
+/// Swift, Python, Go, TypeScript, JavaScript, Objective-C, Rust, PHP, Groovy, bash, and zsh are analyzed
+/// through a real syntax tree (zsh falls back to heuristics where the bash grammar can't read it). Every other
+/// case is analyzed heuristically, and `.other` exists so a file in an unrecognized language is still given a
+/// best-effort pass instead of being skipped outright.
 public enum Language: Hashable, Sendable {
     case swift
     case python
@@ -78,9 +78,29 @@ extension Language {
     /// - Parameters:
     ///   - url: The file.
     ///   - contents: The file's text.
-    /// - Returns: The file's language, as `from(fileExtension:contents:)` maps it when its name isn't known.
+    /// - Returns: The file's language, as `from(fileExtension:contents:)` maps it when its name isn't known, or for a
+    ///   file with no extension whose `#!` line runs a shell, that shell (see `shebangShell(_:)`).
     public static func from(file url: URL, contents: String) -> Language {
-        byFileName[url.lastPathComponent.lowercased()] ?? from(fileExtension: url.pathExtension, contents: contents)
+        if let language = byFileName[url.lastPathComponent.lowercased()] { return language }
+        guard url.pathExtension.isEmpty, let shell = shebangShell(contents) else {
+            return from(fileExtension: url.pathExtension, contents: contents)
+        }
+        return shell
+    }
+
+    /// A `#!` line that runs a shell, directly (`#!/bin/bash`) or through `env` (`#!/usr/bin/env zsh`), capturing
+    /// the shell's name.
+    private static let shebang = #"\A#![ \t]*(?:\S*/)?(?:env[ \t]+(?:-\S*[ \t]+)*)?"#
+        + #"(?:\S*/)?(sh|bash|dash|ksh|zsh)(?=\s|\z)"#
+
+    /// Reads the shell a script's `#!` line runs: zsh is zsh, and `sh`, `bash`, `dash`, and `ksh` read as bash.
+    ///
+    /// - Parameter contents: The file's text.
+    /// - Returns: The shell's language, or `nil` if the file doesn't start with a shell's `#!` line.
+    static func shebangShell(_ contents: String) -> Language? {
+        let head = String(contents.prefix { $0 != "\n" })
+        guard let match = head.range(of: shebang, options: .regularExpression) else { return nil }
+        return head[match].hasSuffix("zsh") ? .zsh : .bash
     }
 
     /// Maps a file to its language by extension, reading its contents where the extension is ambiguous.

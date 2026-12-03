@@ -391,6 +391,14 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Change coupling: files that always change together (`change-coupling`) | X + git | 1.0.0 |
 | ✅ | Oversized commits or diffs (`oversized-change`, staged diff) | git | 1.0.0 |
 | ✅ | Complexity or size increased vs. the base branch (`complexity-ratchet`) | X + git | 1.0.0 |
+| ✅ | Commit subject doesn't match a configured pattern, such as `area: description` (`commit-subject-format`, opt-in) | commit message | 1.5.0 |
+| ✅ | Commit subject over a length limit (`commit-subject-length`, opt-in) | commit message | 1.5.0 |
+| ✅ | Commit subject ending in a period (`commit-subject-period`, opt-in) | commit message | 1.5.0 |
+| ✅ | Commit subject not in the imperative mood: `added`, `fixes`, `fixing` (`commit-imperative-mood`, opt-in) | commit message | 1.5.0 |
+| ✅ | No blank line between a commit's subject and body (`commit-blank-line`) | commit message | 1.5.0 |
+| ✅ | Commit body lines over a wrap width, apart from URLs, code, quotes, and trailers (`commit-body-wrap`, opt-in) | commit message | 1.5.0 |
+| ✅ | Commit trailers: `Key: value` syntax, allowed and forbidden keys such as `Signed-off-by` (`commit-trailers`, opt-in) | commit message | 1.5.0 |
+| ✅ | Email addresses in a commit message, apart from allowed addresses and domains (`commit-email`, opt-in) | commit message | 1.5.0 |
 
 ---
 
@@ -432,6 +440,8 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✓ | Feature | Notes | Since |
 |---|---|---|---|
 | ✅ | Husky pre-commit hook (`bouncer configure --husky`) | | 1.0.0 |
+| ✅ | Commit message checks (`bouncer commit-msg <file>\|-`), and every commit in a range for CI (`--range`) | config, formats, and exit code as `check`; comment lines, scissors, `core.commentChar`; merge, revert, and `fixup!` commits | 1.5.0 |
+| ✅ | `commit-msg` hook (`bouncer configure --commit-msg`): `.husky/commit-msg`, or git's hooks directory | never replaces an existing plain hook | 1.5.0 |
 | ✅ | Agent self-check (`bouncer check --files`/`--stdin`) | | 1.0.0 |
 | ✅ | Xcode coverage from `.xcresult` (`xcrun xccov`) | macOS | 1.0.0 |
 | ✅ | Xcode diagnostics output (`--format xcode`), shown inline in Xcode | | 1.2.0 |

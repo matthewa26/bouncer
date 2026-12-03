@@ -3508,3 +3508,105 @@ func rebuildIndexes(in ledger: Ledger) {
     ledger.reindex()
 }
 ```
+
+## Commit messages
+
+### `commit-subject-format`
+
+```text before
+Fix crash when the config file is empty
+```
+
+```text after
+config: fix crash when the file is empty
+```
+
+### `commit-subject-length`
+
+```text before
+config: fix the crash that happens when the config file exists but is completely empty
+```
+
+```text after
+config: fix crash when the file is empty
+
+The loader read the first byte without checking the length, so an
+existing but empty file crashed instead of loading the defaults.
+```
+
+### `commit-subject-period`
+
+```text before
+config: fix crash when the file is empty.
+```
+
+```text after
+config: fix crash when the file is empty
+```
+
+### `commit-imperative-mood`
+
+```text before
+config: fixed crash when the file is empty
+```
+
+```text after
+config: fix crash when the file is empty
+```
+
+### `commit-blank-line`
+
+```text before
+config: fix crash when the file is empty
+The loader now checks the length before reading.
+```
+
+```text after
+config: fix crash when the file is empty
+
+The loader now checks the length before reading.
+```
+
+### `commit-body-wrap`
+
+```text before
+config: fix crash when the file is empty
+
+The loader read the first byte without checking the length, so an existing but empty file crashed.
+```
+
+```text after
+config: fix crash when the file is empty
+
+The loader read the first byte without checking the length, so an
+existing but empty file crashed.
+```
+
+### `commit-trailers`
+
+```text before
+config: fix crash when the file is empty
+
+Reported-by:Alex Example
+Signed-off-by: Sam Example <sam@example.com>
+```
+
+```text after
+config: fix crash when the file is empty
+
+Reported-by: Alex Example
+```
+
+### `commit-email`
+
+```text before
+config: fix crash when the file is empty
+
+Reported-by: Alex Example <alex@example.com>
+```
+
+```text after
+config: fix crash when the file is empty
+
+Reported-by: Alex Example
+```

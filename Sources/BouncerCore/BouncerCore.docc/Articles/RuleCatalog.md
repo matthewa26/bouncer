@@ -877,6 +877,56 @@ base, by name in line order, and reports those left over; a new file gets one fi
 its symbols. Conformance members (`encode`, `hash`, `description`, `debugDescription`, `body`,
 `id`) and test files are skipped. Turn it on for library repos that review API growth.
 
+## Commit messages
+
+`bouncer commit-msg` runs these on a commit message, never on source files: the message file a git `commit-msg`
+hook is handed, standard input, or every message in a `--range` of commits (see <doc:GettingStarted>). Only
+`commit-blank-line` runs until configured, since commit conventions differ between projects; turn on the ones a
+project follows, and set their severity to `error` so the hook blocks the commit.
+
+| Rule ID | Checks | Default severity | Parameters |
+|---|---|---|---|
+| `commit-subject-format` | A subject that doesn't match the project's pattern, such as `^[a-z0-9][a-z0-9_./+-]*: [a-z]` for `area: description`; off unless configured | warning | `pattern` (none), `hint` (none): the format in words, shown instead of the pattern |
+| `commit-subject-length` | A subject over a character limit; off unless configured | warning | `maxLength` (72) |
+| `commit-subject-period` | A subject ending in a period (an ellipsis is fine); off unless configured | warning | none |
+| `commit-imperative-mood` | A description starting with a past-tense, `-ing`, or third-person verb (`added`, `fixing`, `changes`) instead of the imperative (`add`, `fix`, `change`), after any `area:` or `type(scope):` prefix; off unless configured | warning | `allow` (none): words never to flag |
+| `commit-blank-line` | A second line that isn't blank, so the subject runs into the body | warning | none |
+| `commit-body-wrap` | A body line over a character limit, apart from trailers, lines with a URL, indented or `>`-quoted lines, and single words; off unless configured | warning | `maxLength` (72) |
+| `commit-trailers` | Trailers not written `Key: value` or `Key #N`, trailer keys not in `allowed`, and any body line starting with a `forbidden` key, such as `Signed-off-by`; off unless configured | warning | `allowed` (any key), `forbidden` (none) |
+| `commit-email` | An email address anywhere in the message, unless it or its domain is in `allow`; off unless configured | warning | `allow` (none): addresses and domains, such as `users.noreply.github.com` |
+
+The message is read the way git cleans it up before committing: comment lines (starting with `core.commentChar`,
+`#` by default) and everything below the `# ------------------------ >8 ------------------------` scissors line
+are left out, and so are leading and trailing blank lines; line numbers still count them. Merge and revert
+commits, whose subjects git writes, skip the subject rules (`commit-subject-format`, `commit-subject-length`,
+`commit-subject-period`, and `commit-imperative-mood`). `fixup!`, `squash!`, and `amend!` commits skip every
+rule, since a rebase folds them into the commit they name.
+
+The trailers are the body's last paragraph, below a blank line, when every line in it starts with a key: a word
+of letters, digits, and hyphens followed by a colon (`Reviewed-by: …`) or by ` #` (`Fixes #123`); an indented line
+continues the trailer above it. Keys are compared without regard to case. `commit-imperative-mood` judges only the
+description's first word: the `-s`, `-ed`, and `-ing` forms of common commit verbs, irregular past tenses such as
+`wrote` and `made`, and any other word ending in `-ed` or `-ing` apart from a few such as `embed`, `speed`, and
+`string`. Anything it isn't sure of passes; add a word it misjudges to `allow`.
+
+```json
+{
+  "rules": {
+    "commit-subject-format": {
+      "severity": "error",
+      "params": { "pattern": "^[a-z0-9][a-z0-9_./+-]*: [a-z]", "hint": "area: short description, lower-case" }
+    },
+    "commit-subject-length": { "severity": "error", "params": { "maxLength": 72 } },
+    "commit-subject-period": { "severity": "error" },
+    "commit-imperative-mood": { "severity": "error" },
+    "commit-blank-line": { "severity": "error" },
+    "commit-body-wrap": { "severity": "error", "params": { "maxLength": 72 } },
+    "commit-trailers": { "severity": "error", "params": { "forbidden": ["Signed-off-by"] } },
+    "commit-email": { "severity": "error", "params": { "allow": ["users.noreply.github.com"] } }
+  }
+}
+```
+
 ## Why each rule matters
 
 Why a finding is worth fixing: the harm each rule guards against, and who pays for it. The HTML report
@@ -899,6 +949,14 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `cognitive-complexity` | Nested branches, loops and mixed and/or conditions make a reader track many conditions at once, which slows reviews and is where missed cases and off-by-one bugs tend to hide. |
 | `command-query-separation` | A method that both changes state and returns a value can't be called just to look at something, so a harmless-looking read has side effects, and calling it twice may not give the same answer. |
 | `commented-out-code` | Commented-out code rots: it isn't compiled or tested, readers can't tell whether it still matters, and version control already keeps the old version if anyone needs it back. |
+| `commit-blank-line` | Git and the tools around it treat the first line as the title and everything after the first blank line as the body; without that blank line, one-line logs, patches, and web views run the body into the title. |
+| `commit-body-wrap` | Git doesn't wrap commit messages, so long lines in the body overflow or wrap raggedly in a terminal, in emailed patches, and in side-by-side views, where the indented log leaves about 72 columns. |
+| `commit-email` | Every address in a commit message is published with the history and can't be taken back once pushed, so a reporter's private address ends up harvested by spammers or exposed without their consent. |
+| `commit-imperative-mood` | Subjects written as commands read as what applying the commit does, matching the messages git writes itself; mixing in added, fixes, and fixing makes the log uneven and harder to scan. |
+| `commit-subject-format` | A shared subject format, such as naming the area first, lets readers scan the log for the part of the project they care about, and lets scripts group changes for release notes. |
+| `commit-subject-length` | Long subjects get cut off in one-line logs, web views, and patch emails, so the part that says what the commit does may never be seen; the detail belongs in the body. |
+| `commit-subject-period` | A subject is a title, and titles don't end in a period; leaving it off saves a character in a short line and keeps the log consistent. |
+| `commit-trailers` | Tools read trailers such as Reviewed-by and Fixes to credit people and close issues, so a misspelled or unexpected key is silently ignored, and a trailer the project doesn't use adds noise or claims it hasn't agreed to. |
 | `complexity-ratchet` | A function that was already over the limit got worse in this change; every addition makes it costlier to untangle later, so stopping the growth now is the cheapest time to fix it. |
 | `consecutive-blank-lines` | Runs of blank lines waste vertical space, so less code fits on screen at once, and they cause noisy whitespace-only diffs when someone else's editor tidies them up. |
 | `cors-credentials-any-origin` | Accepting any origin while also allowing credentials lets any website a logged-in user visits call your API with their cookies and read the answers, exposing their data and their account. |

@@ -39,7 +39,9 @@ public enum FixCost: String, CaseIterable, Sendable, Codable {
         (.mechanical, [
             "abbreviation", "boolean-name-prefix", "c-command-injection", "c-debug-print", "c-format-string",
             "c-gets-usage", "c-unsafe-string-function",
-            "commented-out-code", "consecutive-blank-lines", "cors-credentials-any-origin", "cpp-debug-print",
+            "commented-out-code", "commit-blank-line", "commit-body-wrap", "commit-email", "commit-imperative-mood",
+            "commit-subject-format", "commit-subject-length", "commit-subject-period", "commit-trailers",
+            "consecutive-blank-lines", "cors-credentials-any-origin", "cpp-debug-print",
             "cpp-raw-new-delete", "cpp-using-namespace-std", "crlf-line-endings", "debug-mode-enabled",
             "disabled-tls-verification", "duplicate-import", "duplicated-string-literal", "else-after-return",
             "empty-catch", "explicit-any", "fail-open", "file-name-mismatch", "force-cast", "force-try", "force-unwrap",

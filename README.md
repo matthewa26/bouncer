@@ -53,6 +53,9 @@ bouncer profile create strict          # save a named profile, then pick it with
 bouncer profile set-default strict     # use a profile by default in this repo
 bouncer configure --set coverage.threshold=90
 bouncer configure --husky              # wire 'bouncer check' into .husky/pre-commit
+bouncer configure --commit-msg         # install a commit-msg hook running 'bouncer commit-msg'
+bouncer commit-msg .git/COMMIT_EDITMSG # check a commit message against the commit-* rules (- reads stdin)
+bouncer commit-msg --range main..HEAD  # check every commit message on a branch, for CI
 bouncer baseline update                # accept every current finding, so only new ones are flagged
 bouncer rules                          # list every rule; bouncer rules long-function explains one
 bouncer xcode install                  # add a Bouncer build phase to an Xcode project (macOS)
@@ -73,6 +76,10 @@ bouncer check
 ```
 
 A non-zero exit blocks the commit. `bouncer configure --husky` adds this line for you.
+
+### Commit messages
+
+`bouncer commit-msg` checks a commit message against the `commit-*` rules: a subject format such as `area: description`, subject length, no trailing period, the imperative mood, a blank second line, body wrapping, allowed and forbidden trailers, and email addresses. They're configured in `.bouncer` like any rule, and all but `commit-blank-line` are off until enabled. `bouncer configure --commit-msg` installs a `commit-msg` hook (in `.husky/commit-msg` when Husky is set up, else in git's hooks directory, never replacing a hook that's already there), and `--range` checks existing commits in CI.
 
 ### Configuration
 

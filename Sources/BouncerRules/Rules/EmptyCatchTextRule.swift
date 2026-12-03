@@ -1,9 +1,9 @@
 import Foundation
 import BouncerCore
 
-/// Flags an empty `catch` block in the languages without a syntax tree: Java, C++, PowerShell, and unrecognized
+/// Flags an empty `catch` block in the languages without a syntax tree: C++, PowerShell, and unrecognized
 /// languages with `try`/`catch` (C#, Kotlin, Dart). Swift, TypeScript, JavaScript, Python, Go, Objective-C, PHP,
-/// and Groovy get the parse-tree version of the same `empty-catch` rule instead, so this one skips them.
+/// Groovy, and Java get the parse-tree version of the same `empty-catch` rule instead, so this one skips them.
 ///
 /// It's text-based: a `catch` on a code line, optionally followed by its `(…)` or `[Type]` clause, opens a brace
 /// block that's followed (across lines, up to 20) to its matching `}`. The block is empty when nothing but whitespace
@@ -37,10 +37,10 @@ public struct EmptyCatchTextRule: Rule {
     /// Reports whether a language lacks the parse-tree `empty-catch`, so this text version should run.
     ///
     /// - Parameter language: The file's language.
-    /// - Returns: Whether the language is Java, C++, PowerShell, or unrecognized.
+    /// - Returns: Whether the language is C++, PowerShell, or unrecognized.
     private static func isTextOnlyLanguage(_ language: Language) -> Bool {
         switch language {
-        case .java, .cpp, .powershell, .other: true
+        case .cpp, .powershell, .other: true
         default: false
         }
     }

@@ -49,10 +49,12 @@ struct CloneSyntax {
         lineComment: slashes, blockComment: block, quotes: [Byte.quote, Byte.apostrophe], tripleQuotes: true,
         slashyStrings: true
     )
-    /// Each tokenized language's syntax.
+    /// Each tokenized language's syntax; Java's is Groovy's without slashy strings: `//` and `/* */` comments, `"`
+    /// strings and `'` chars, and `"""` text blocks.
     private static let byLanguage: [Language: CloneSyntax] = [
         .swift: swift, .typescript: cFamily, .javascript: cFamily, .go: cFamily, .objc: cFamily, .python: python,
-        .rust: rust, .php: php, .groovy: groovy
+        .rust: rust, .php: php, .groovy: groovy,
+        .java: CloneSyntax(lineComment: slashes, blockComment: block, quotes: groovy.quotes, tripleQuotes: true)
     ]
 
     /// Looks up a language's syntax.

@@ -14,9 +14,10 @@ final class RobustnessRulesTests: XCTestCase {
 
     // MARK: empty-catch (text)
 
-    func testFlagsEmptyCatchInJavaCppAndPowerShell() {
-        let java = "try {\n  run();\n} catch (IOException e) {\n}\ntry { a(); } catch (Exception e) {}\n"
-        XCTAssertEqual(lines(java, .java, rule: "empty-catch"), [3, 5])
+    func testFlagsEmptyCatchInCSharpCppAndPowerShell() {
+        let csharp = "try {\n  run();\n} catch (IOException e) {\n}\ntry { a(); } catch (Exception e) {}\n"
+        XCTAssertEqual(lines(csharp, .other("cs"), rule: "empty-catch"), [3, 5])
+        XCTAssertEqual(lines(csharp, .java, rule: "empty-catch"), [], "Java's empty-catch comes from the parse tree")
         let cpp = "try {\n  f();\n} catch (...) {\n\n}\n"
         XCTAssertEqual(lines(cpp, .cpp, rule: "empty-catch"), [3])
         let ps = "try {\n  Get-Item x\n} catch [System.IO.IOException], [System.Exception] {\n}\ntry { a } catch { }\n"

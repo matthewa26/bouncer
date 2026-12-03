@@ -136,6 +136,14 @@ final class DuplicateCodeTests: XCTestCase {
         XCTAssertEqual(located(findings(files)), ["src/main/groovy/A.groovy"])
     }
 
+    func testJavaTextBlocksAndCharsAreSingleLiterals() {
+        let text = "// c\nString f(char a) { return \"\"\"\n    x \"y\" z\n    \"\"\" + 'q' + \"w\"; } /* d */\n"
+        let java = tokens("A.java", text)
+        XCTAssertEqual(java.count, 15, "ID ID ( ID ID ) { return LIT + LIT + LIT ; }")
+        XCTAssertEqual(java.first?.line, 2)
+        XCTAssertEqual(java.map(\.hash), tokens("B.java", "String g(char b) { return 's' + \"t\" + 'u'; }").map(\.hash))
+    }
+
     func testKeepingLiteralsDistinguishesValues() {
         XCTAssertEqual(tokens("a.ts", "f(1, 'a')").map(\.hash), tokens("a.ts", "f(2, 'b')").map(\.hash))
         XCTAssertNotEqual(

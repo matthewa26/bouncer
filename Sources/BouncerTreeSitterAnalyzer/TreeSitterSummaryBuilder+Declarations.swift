@@ -6,7 +6,8 @@ import BouncerRules
 /// bound to a name, such as TypeScript's `export const f = () => {}`, and C-family declarations that keep
 /// their names, bodies, and members outside of fields, such as Objective-C methods and classes.
 extension TreeSitterSummaryBuilder {
-    /// Resolves a function's name from its own `name` field, or from the node that binds it.
+    /// Resolves a function's name: the one its language's roles give, such as Java's `constructor`, else its own `name`
+    /// field, or the node that binds it.
     ///
     /// A member binding such as `module.exports.load = function () {}` resolves to its last
     /// component, `load`. An object key resolves to the key as written, without quotes, so `"user.created"`
@@ -15,8 +16,8 @@ extension TreeSitterSummaryBuilder {
     /// - Parameter node: The function node.
     /// - Returns: The name, or `CollectedFunction.anonymousName` for an unbound expression.
     func functionName(of node: Node) -> String {
-        node.child(byFieldName: "name").flatMap(text) ?? spec.cDeclarations?.name(of: node, text: text)
-            ?? spec.roles?.functionName(of: node, text: text) ?? boundName(of: node) ?? CollectedFunction.anonymousName
+        spec.roles?.functionName(of: node, text: text) ?? node.child(byFieldName: "name").flatMap(text)
+            ?? spec.cDeclarations?.name(of: node, text: text) ?? boundName(of: node) ?? CollectedFunction.anonymousName
     }
 
     /// Resolves the name an anonymous function gets from the node that binds it.

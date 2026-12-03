@@ -228,7 +228,7 @@ final class TreeSitterSummaryBuilder {
         var count = 0
         for index in 0..<node.childCount {
             guard let child = node.child(at: index), let type = child.nodeType else { continue }
-            if child.isNamed, spec.decisionNodeTypes.contains(type) { count += 1 }
+            if child.isNamed, spec.decisionNodeTypes.contains(type), spec.isBranch(child, text: text) { count += 1 }
             if type == spec.logicalOperatorNodeType, isLogicalOperator(child) { count += 1 }
             count += countBranches(in: child)
         }
@@ -256,7 +256,9 @@ final class TreeSitterSummaryBuilder {
         var count = 0
         for index in 0..<node.childCount {
             guard let child = node.child(at: index) else { continue }
-            if child.isNamed, let type = child.nodeType, types.contains(type) { count += 1 }
+            if child.isNamed, let type = child.nodeType, types.contains(type), spec.isBranch(child, text: text) {
+                count += 1
+            }
             count += countDescendants(of: child, matching: types)
         }
         return count

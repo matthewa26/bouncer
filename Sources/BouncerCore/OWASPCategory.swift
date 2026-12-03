@@ -45,7 +45,7 @@ public enum OWASPCategory: String, CaseIterable, Sendable, Codable {
         ]),
         (.securityMisconfiguration, "Security Misconfiguration", [
             "insecure-http-url", "hardcoded-ip", "debug-mode-enabled", "permissive-cors", "insecure-cookie",
-            "xml-external-entities"
+            "xml-external-entities", "java-xxe"
         ]),
         (.softwareSupplyChainFailures, "Software Supply Chain Failures", [
             "unpinned-dependency", "missing-lockfile", "pipe-to-shell", "unpinned-ci-action"
@@ -59,7 +59,8 @@ public enum OWASPCategory: String, CaseIterable, Sendable, Codable {
             "c-gets-usage", "c-unsafe-string-function", "python-shell-injection", "js-shell-injection",
             "go-shell-injection", "swift-shell-injection", "rust-shell-injection", "objc-shell-injection",
             "php-shell-injection", "js-eval", "js-raw-html", "python-eval-exec", "php-eval", "template-injection",
-            "nosql-injection", "groovy-eval", "groovy-command-execution", "jenkins-sh-interpolation"
+            "nosql-injection", "groovy-eval", "groovy-command-execution", "jenkins-sh-interpolation",
+            "java-command-execution"
         ]),
         (.insecureDesign, "Insecure Design", []),
         (.authenticationFailures, "Authentication Failures", [

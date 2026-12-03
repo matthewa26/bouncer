@@ -185,8 +185,12 @@ struct CohesionSpec: Sendable {
     var readsAccessText = false
     /// Whether a method reaches a field by its bare name, as Groovy's `count` for `this.count`, beside `this.x`.
     var reachesBareFields = false
-    /// A node wrapping each modifier keyword, such as Groovy's `modifier`, holding `staticKeyword` as its text.
+    /// A node wrapping each modifier keyword, such as Groovy's `modifier`, holding `staticKeyword` as its text, or
+    /// all of a member's, such as Java's `modifiers`, holding it as one of its tokens.
     var modifierNodeType: String?
+    /// A call naming its method in a `name` field and its receiver in `objectField`, such as Java's
+    /// `method_invocation`, whose bare or receiver-qualified calls tie a method to the methods it calls.
+    var selfCallNodeType: String?
 }
 
 extension TreeSitterQualitySpec {

@@ -10,10 +10,10 @@ worth fixing.
 
 Swift, TypeScript (`.ts`, `.mts`, `.cts`, and `.tsx` via the TSX grammar), JavaScript
 (`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, and `Jenkinsfile`s),
-and Objective-C (`.m`, `.mm`, and Objective-C `.h` headers) get most of these rules computed exactly from a real
+Java, and Objective-C (`.m`, `.mm`, and Objective-C `.h` headers) get most of these rules computed exactly from a real
 parse tree. In Gradle scripts and Jenkinsfiles, the closures passed to calls are configuration rather than code, so
 `long-closure` skips them, as it skips Spock blocks. Every other supported
-language (zsh, bash, PowerShell, C++, Java, SQL, C, and anything unrecognized) gets the same checks
+language (zsh, bash, PowerShell, C++, SQL, C, and anything unrecognized) gets the same checks
 computed heuristically instead, from
 indentation and regular expressions rather than a real grammar. The rule IDs, defaults, and
 config keys are identical either way; only the precision of the check differs. `missing-documentation`'s
@@ -58,7 +58,7 @@ These run on every language.
 | `forbidden-import` (Swift, TS/JS, Python, Go, Java, C/C++) | An import that `deny` forbids for the file's path, or that `allow` leaves out; does nothing until configured | warning | `deny`, `allow`: `"<glob>=<module>,<module>"` entries (a bare module list applies everywhere) |
 | `path-traversal` | Request input (`req.params`, `request.args`, `r.URL.Query()`, …) reaching a path join or file call, on the same line or through a variable assigned within 10 lines (OWASP A01:2025) | warning | none |
 | `logged-secret` | A log or print call that writes a password, secret, API or private key, auth token, SSN, or card number (OWASP A09:2025) | warning | none |
-| `empty-catch` (Java, C++, PowerShell, C#/Kotlin/Dart files) | A `catch` block with nothing but whitespace inside; the parse-tree version covers Swift, TS/JS, Python, Go, and PHP (OWASP A10:2025) | warning | none |
+| `empty-catch` (C++, PowerShell, C#/Kotlin/Dart files) | A `catch` block with nothing but whitespace inside; the parse-tree version covers Swift, TS/JS, Python, Go, PHP, Groovy, and Java (OWASP A10:2025) | warning | none |
 | `null-collection-return` (Swift, TS, Python, Java) | A function declared to return an optional or nullable collection (`-> [T]?`, `T[] \| null`, `Optional[List[T]]`, a Java `List`/`Map`/array) whose own body returns `nil`/`null`/`None` and never an empty one, unless its doc comment says what the null means; off unless configured | warning | none |
 | `shared-mutable-state` (Swift, Go; TS/JS and Python through `languages`) | A Swift global or `static var` outside an actor or global actor, a Go package-level `var` written by a function, a TS/JS module-level `let` reassigned in a file with async code, or a Python `global` in a threaded or asyncio file, with no lock, queue, or atomic in the file | warning | `languages` (`["swift", "go"]`) |
 | `missing-final-newline` | A non-empty file that doesn't end with a newline | warning | none |
@@ -87,7 +87,11 @@ version: '1.+'`, or Kotlin's `name = "a", version = "1.+"`) under any configurat
 lockfile, so they aren't flagged. A `-SNAPSHOT` is flagged only when the script sets its own release
 `version` (not a snapshot); a version set in `gradle.properties` isn't read. A dependency with no version
 (managed by a platform or BOM) or one from a variable (`$kotlinVersion`) isn't judged, and a version catalog
-(`libs.versions.toml`) isn't read. `pipe-to-shell` skips comment lines and fetches without a concrete
+(`libs.versions.toml`) isn't read. A Maven `pom.xml` is read as XML: every `<version>` of a dependency, plugin,
+extension, or parent, which is flagged when it's a range (`[1.0,2.0)`) or `LATEST`/`RELEASE`, or a `-SNAPSHOT`
+when the project's own version (or else its parent's) is a release. A `${property}` the pom's `<properties>` set
+is checked as its value; one the pom doesn't set is skipped, as is a version a parent or BOM manages.
+`pipe-to-shell` skips comment lines and fetches without a concrete
 source (`curl <url> | sh` in help text); silence a deliberate one with
 `# bouncer:disable-line pipe-to-shell`. `review` walks the workflows and actions inside `.github`
 for `pipe-to-shell` and `unpinned-ci-action` only, so their YAML gets no other findings; a workflow
@@ -347,7 +351,10 @@ TypeScript and JavaScript count only a `/** */` JSDoc comment as documentation, 
 the declaration or the `export`/`const` that wraps it. Anonymous inline callbacks are never
 flagged, since there's nothing to name in a doc comment; they still count toward
 `long-function` and `cyclomatic-complexity`. Functions exported through a separate
-`export { name }` list are treated as internal. Every other language always behaves as `scope: all`, since a heuristic pass over the
+`export { name }` list are treated as internal. Java reads its access modifiers: `public` is public,
+`protected` and package-private (no modifier) are internal, and `private` is private; an interface's members are
+public, and an anonymous class's are private. A Javadoc `/** */` comment documents a declaration from directly above
+its annotations. Every other language always behaves as `scope: all`, since a heuristic pass over the
 text can't determine access level reliably enough to filter on it.
 
 ## Per-language extras
@@ -396,8 +403,10 @@ mistake in that language, layered on top of the shared rules above:
 | C++ | `cpp-raw-new-delete` | Raw `new`/`delete` instead of a smart pointer |
 | C++ | `cpp-using-namespace-std` | File-scope `using namespace std;` |
 | Java | `java-generic-exception-catch` | Catching `Exception`/`Throwable` broadly (OWASP A10:2025) |
-| Java | `java-print-stack-trace` | `.printStackTrace()` instead of a logger |
+| Java | `java-print-stack-trace` | `.printStackTrace()` (or to `System.out`/`System.err`) instead of a logger, outside test code |
 | Java | `java-system-out` | `System.out`/`System.err` printing |
+| Java | `java-command-execution` | `Runtime.exec(…)` or `new ProcessBuilder(…)` given a command concatenated or formatted from strings, or a shell (`sh -c`, `cmd /c`) given anything but literals (OWASP A05:2025) |
+| Java | `java-xxe` | A `DocumentBuilderFactory`, `SAXParserFactory`, `XMLInputFactory`, `TransformerFactory`, or `SchemaFactory` created in a method that never turns off DTDs or external entities (OWASP A02:2025) |
 | Java | `skipped-test` | `@Disabled`/`@Ignore` |
 | Go | `go-discarded-return-value` | A return value discarded with `_ =`, from a function, package, or method call such as `_ = os.Remove(path)` |
 | Go | `go-panic-usage` | `panic()` usage |
@@ -556,6 +565,20 @@ reads a step's first argument or its `script:` argument, and the `…Variable:` 
 `usernameVariable`, `passwordVariable`, …) of every `withCredentials` around it; a single-quoted script has no
 interpolation, so it's never flagged. A step interpolating `params` is an injection; a step interpolating a
 credential also leaks it into the process list and build log, and both are reported under OWASP A05:2025.
+
+The Java checks read the parse tree. Methods, constructors (measured as `constructor`), a record's compact
+constructor, and lambdas are functions; an anonymous class's methods are measured too, though the class isn't a type
+of its own. A `switch`'s `default` isn't a branch, and a pattern case's `when` guard is one. Tests are methods
+annotated `@Test` (JUnit 4 and 5, TestNG), `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory`, or
+`@TestTemplate` in test code: files under `src/test/` (or any `src/…Test…/` folder) or a `test/` or `tests/`
+folder, and files named `*Test.java`, `*Tests.java`, or `*IT.java`. `java-print-stack-trace` skips that test code.
+`java-command-execution` follows a variable to what its method assigns it (two steps deep); a `Runtime` is
+`Runtime.getRuntime()` or a field, variable, or parameter of that type. `java-xxe` accepts any setting in the same
+method that turns off DTDs, external entities, or external access (`disallow-doctype-decl`, the
+`external-general-entities` features, `ACCESS_EXTERNAL_DTD`, `SUPPORT_DTD`, `IS_SUPPORTING_EXTERNAL_ENTITIES`,
+`FEATURE_SECURE_PROCESSING`). The project pass links Java and Groovy imports both ways through package and class
+names under `src/<source set>/java` and `src/<source set>/groovy` roots at any depth, so Maven and Gradle modules
+count. `unused-private-symbol` skips annotated members and the members serialization calls by name.
 
 ## Project rules
 
@@ -877,9 +900,11 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `insecure-http-url` | Plain `http://` traffic can be read and changed by anyone on the network path, so an attacker on shared Wi-Fi can steal what's sent or swap in a malicious response. |
 | `insecure-random` | `Math.random`, Python's `random` and Go's `math/rand` are predictable, so an attacker who sees a few outputs can guess the next token, ID or reset link and take over accounts. |
 | `interface-segregation` | When implementers stub out most of an interface, it's too broad: each one must carry methods it can't support, and callers can't tell which methods actually work. |
+| `java-command-execution` | A command built into a string is split by `Runtime.exec` or run by a shell, so a value with spaces or shell syntax in it changes which program runs and with what, letting whoever controls it run their own commands. |
 | `java-generic-exception-catch` | Catching `Exception` or `Throwable` also catches bugs you never planned for, such as null pointers or out-of-memory errors, and hides them behind handling meant for something else. |
 | `java-print-stack-trace` | `printStackTrace` writes straight to stderr, bypassing your logger's levels, format and destinations, so the trace is often lost in production or shown where users can see it. |
 | `java-system-out` | `System.out` printing bypasses the logging framework, so the output can't be filtered, routed or turned off in production, and debug text ends up where nobody monitors it. |
+| `java-xxe` | Java's XML parsers resolve DTDs and external entities by default, so a document can make the parser read local files, reach internal hosts, or exhaust memory, unless the factory turns those features off. |
 | `jenkins-sh-interpolation` | Groovy fills a double-quoted script in before the shell sees it, so a build parameter's quotes and semicolons become shell syntax, and a credential lands in the process list and build log instead of staying masked in the environment. |
 | `js-console-log` | A leftover `console.log` clutters browser and server output and can show internal data to anyone who opens dev tools, and a leftover `debugger` pauses the page whenever tools are open. |
 | `js-eval` | `eval` and `new Function` run a string as code, so if any part of it comes from user input, an attacker can run their own JavaScript with your page's or server's privileges. |

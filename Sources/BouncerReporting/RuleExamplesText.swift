@@ -2450,12 +2450,16 @@ try {
 ### `java-print-stack-trace`
 
 ```java before
+try {
+    orders.save(order);
 } catch (IOException e) {
     e.printStackTrace();
 }
 ```
 
 ```java after
+try {
+    orders.save(order);
 } catch (IOException e) {
     log.error("Couldn't save order {}", order.id(), e);
 }
@@ -2471,6 +2475,33 @@ System.out.println("Saved order " + order.id());
 ```java after
 orders.save(order);
 log.info("Saved order {}", order.id());
+```
+
+### `java-command-execution`
+
+```java before
+Process process = Runtime.getRuntime().exec("git log --oneline " + ref);
+```
+
+```java after
+Process process = new ProcessBuilder("git", "log", "--oneline", ref).start();
+```
+
+### `java-xxe`
+
+```java before
+Document parse(InputStream input) throws Exception {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    return factory.newDocumentBuilder().parse(input);
+}
+```
+
+```java after
+Document parse(InputStream input) throws Exception {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    return factory.newDocumentBuilder().parse(input);
+}
 ```
 
 ### `go-discarded-return-value`

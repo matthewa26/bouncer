@@ -20,7 +20,8 @@ enum DocumentationStyle: Sendable {
     /// A `///` or `/** */` comment above the declaration's attributes, a `#[doc = …]` attribute, or a `//!`
     /// comment opening its body, as in Rust.
     case rustDoc
-    /// A Groovydoc `/** */` comment directly above the declaration, whose annotations sit inside it, as in Groovy.
+    /// A Groovydoc or Javadoc `/** */` comment directly above the declaration, whose annotations sit inside it, as in
+    /// Groovy and Java.
     case groovydoc
 }
 
@@ -38,8 +39,8 @@ enum VisibilityConvention: Sendable {
     /// A `visibility_modifier` child: bare `pub` is public, a restricted `pub(…)` is internal, and none is private;
     /// a trait's methods take the trait's visibility, as in Rust.
     case visibilityModifier
-    /// A `visibility_modifier` child that may be left out: none or `public` is public, `protected` is internal, and
-    /// `private` is private, as in PHP.
+    /// A `visibility_modifier` child that may be left out: `public` is public, `protected` is internal, `private` is
+    /// private, and none is the spec's `omittedAccess`: public in PHP, internal (package-private) in Java.
     case accessModifier
 }
 
@@ -94,6 +95,9 @@ public struct TreeSitterLanguageSpec: Sendable {
     /// Tells apart what nodes of one type are, for a grammar that gives several things one node type, or `nil` when
     /// every function and type node type means just that.
     var roles: NodeRoles?
+    /// The access a declaration without an access modifier has, under `VisibilityConvention.accessModifier`: public
+    /// in PHP and Groovy, and internal in Java, whose package-private level sits between public and private.
+    var omittedAccess = DeclarationVisibility.public
 
     /// Picks the grammar for a file, honoring any per-extension override.
     ///
@@ -131,6 +135,16 @@ public struct TreeSitterLanguageSpec: Sendable {
     /// - Returns: Whether it's a type declaration.
     func isType(_ node: Node, text: (Node) -> String?) -> Bool {
         classNodeTypes.contains(node.nodeType ?? "") && (roles?.isType(node, text: text) ?? true)
+    }
+
+    /// Reports whether a decision or switch-branch node is a branch, which the roles, if any, may deny.
+    ///
+    /// - Parameters:
+    ///   - node: The node.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Whether to count it.
+    func isBranch(_ node: Node, text: (Node) -> String?) -> Bool {
+        roles?.isBranch(node, text: text) ?? true
     }
 }
 
@@ -193,6 +207,26 @@ protocol NodeRoles: Sendable {
     /// - Parameter node: The type.
     /// - Returns: Its body, which may be the node itself.
     func typeBody(of node: Node) -> Node?
+
+    /// Reports whether a node of a decision or switch-branch node type is a branch, such as a `case` but not a
+    /// `default`.
+    ///
+    /// - Parameters:
+    ///   - node: The node.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Whether to count it as a branch.
+    func isBranch(_ node: Node, text: (Node) -> String?) -> Bool
+}
+
+extension NodeRoles {
+    /// Reports whether a node of a decision or switch-branch node type is a branch; any is, unless a grammar gives a
+    /// `case` and a `default` one node type, as Java does.
+    ///
+    /// - Parameters:
+    ///   - node: The node.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Whether to count it as a branch.
+    func isBranch(_ node: Node, text: (Node) -> String?) -> Bool { true }
 }
 
 /// Reads a binary expression's operator.

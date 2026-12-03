@@ -82,14 +82,14 @@ struct TreeSitterQualityCollector {
         return (0..<list.namedChildCount).compactMap { list.namedChild(at: $0) }
     }
 
-    /// Names a function from its `name` field, a C function's declarator or Objective-C method's selector, or its
-    /// language's roles.
+    /// Names a function by its language's roles, its `name` field, or a C function's declarator or Objective-C
+    /// method's selector.
     ///
     /// - Parameter node: The function node.
     /// - Returns: The name, or `""` without one.
     func ownName(of node: Node) -> String {
-        node.child(byFieldName: "name").flatMap(text) ?? spec.cDeclarations?.name(of: node, text: text)
-            ?? spec.roles?.functionName(of: node, text: text) ?? ""
+        spec.roles?.functionName(of: node, text: text) ?? node.child(byFieldName: "name").flatMap(text)
+            ?? spec.cDeclarations?.name(of: node, text: text) ?? ""
     }
 
     /// Counts the parameters in a list of parameter nodes, where one Go node can declare several names.

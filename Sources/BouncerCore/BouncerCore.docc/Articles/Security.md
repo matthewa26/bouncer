@@ -36,17 +36,18 @@ check.
 ### A02:2025 Security Misconfiguration
 
 `insecure-http-url`, `hardcoded-ip`, `debug-mode-enabled`, `permissive-cors`, `insecure-cookie`,
-`xml-external-entities`.
+`xml-external-entities`, `java-xxe`.
 
 Plain `http://` URLs, hard-coded addresses, debug mode left on (PHP's `display_errors` included), CORS open to every origin,
-cookies without `Secure` or `HttpOnly`, and XML parsers that resolve external entities.
+cookies without `Secure` or `HttpOnly`, and XML parsers that resolve external entities, whether a setting turns
+them on or, for Java's XML factories, nothing in the method that creates one turns them off.
 
 ### A03:2025 Software Supply Chain Failures
 
 `unpinned-dependency`, `missing-lockfile`, `pipe-to-shell`, `unpinned-ci-action`.
 
 Dependencies and CI actions without a pinned version (Gradle's dynamic `1.+`, `latest.release`, and version
-ranges included), manifests without a lockfile, and `curl … | sh` installs.
+ranges, and Maven's ranges and `LATEST`/`RELEASE`, included), manifests without a lockfile, and `curl … | sh` installs.
 
 ### A04:2025 Cryptographic Failures
 
@@ -64,11 +65,11 @@ of 192 bits or fewer.
 `c-gets-usage`, `c-unsafe-string-function`, `python-shell-injection`, `js-shell-injection`,
 `go-shell-injection`, `swift-shell-injection`, `rust-shell-injection`, `objc-shell-injection`,
 `php-shell-injection`, `js-eval`, `js-raw-html`, `python-eval-exec`, `php-eval`, `template-injection`,
-`nosql-injection`, `groovy-eval`, `groovy-command-execution`, `jenkins-sh-interpolation`.
+`nosql-injection`, `groovy-eval`, `groovy-command-execution`, `jenkins-sh-interpolation`, `java-command-execution`.
 
 SQL, shell, and template strings built from variables, code evaluated from strings (Groovy's `Eval` and
 `GroovyShell` included), raw HTML written into the page, unbounded C string functions, request bodies handed to
-NoSQL queries, and Jenkins `sh` steps that interpolate build parameters or credentials into a double-quoted script.
+NoSQL queries, Java's `Runtime.exec` and `ProcessBuilder` given a command built from strings, and Jenkins `sh` steps that interpolate build parameters or credentials into a double-quoted script.
 A credential interpolated that way is also exposed in the process list and build log, but the fix is the same
 single-quoted script, so the rule sits here.
 

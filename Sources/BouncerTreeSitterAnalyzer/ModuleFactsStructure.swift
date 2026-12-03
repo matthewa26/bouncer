@@ -3,7 +3,7 @@ import BouncerCore
 
 /// Gathers one file's structure facts during a walk of its parse tree; each language's collector
 /// subclasses it with its grammar's node types.
-class StructureCollector {
+class StructureCollector { // bouncer:disable-line parallel-inheritance -- one per language, by design
     private var types: [TypeFact] = []
     private var functions: [FunctionFact] = []
     private var switches: [SwitchFact] = []

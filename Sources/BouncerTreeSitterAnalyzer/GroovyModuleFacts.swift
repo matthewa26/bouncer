@@ -41,13 +41,14 @@ struct GroovyModuleFacts: ModuleFactsExtractor {
         return ModuleFacts(imports: imports, exports: exports, references: references.sorted(), structure: structure)
     }
 
-    /// Turns import statements into import facts, expanding each wildcard over the names it can account for.
+    /// Turns Groovy or Java import statements into import facts, expanding each wildcard over the names it can account
+    /// for.
     ///
     /// - Parameters:
     ///   - statements: The file's imports, in order.
     ///   - used: The names the file uses, without those it declares.
     /// - Returns: One fact per class import, per static import, and per name a wildcard may supply.
-    static func imports(_ statements: [GroovyImport], used: Set<String>) -> [ImportFact] {
+    static func imports(_ statements: [JVMImport], used: Set<String>) -> [ImportFact] {
         let named = Set(statements.filter { !$0.isWildcard }.map(\.importedName))
         let candidates = used.subtracting(named).filter(FactText.isProjectTypeCandidate).sorted()
         return statements.flatMap { statement in
@@ -77,7 +78,7 @@ struct GroovyModuleFacts: ModuleFactsExtractor {
 }
 
 /// One Groovy `import` statement.
-struct GroovyImport {
+struct GroovyImport: JVMImport {
     /// The keyword the grammar reads as an import's modifier when it's static.
     private static let staticKeyword = "static"
 
@@ -112,13 +113,6 @@ struct GroovyImport {
     /// The name the import brings into the file: its alias, or the last segment of its name.
     var importedName: String {
         alias ?? name.split(separator: ".").last.map(String.init) ?? name
-    }
-
-    /// The import as a fact, with its static keyword and wildcard kept in the specifier.
-    var fact: ImportFact {
-        let specifier = (isStatic ? GroovyModuleFacts.staticPrefix : "") + name
-            + (isWildcard ? GroovyModuleFacts.wildcardSuffix : "")
-        return ImportFact(specifier: specifier, line: line, names: [isWildcard ? "*" : importedName])
     }
 }
 

@@ -35,6 +35,9 @@ enum GroovySyntax {
         "with", "verifyAll", "interaction", "Mock", "Stub", "Spy", "GroovyMock", "GroovyStub", "GroovySpy"
     ]
 
+    /// The comment node types that hold a `/** */` doc: Groovy's plain `comment` and Java's `block_comment`.
+    private static let docCommentTypes: Set<String> = ["comment", "block_comment"]
+
     /// Reports whether a file is a Gradle build script or a Jenkins pipeline, which configure through closures.
     ///
     /// - Parameter name: The file's name.
@@ -62,13 +65,14 @@ enum GroovySyntax {
     }
 
     /// Reports whether a node is a Groovydoc comment, which the grammar parses as `groovy_doc`, or as a plain
-    /// `comment` when it can't read the doc's first line.
+    /// `comment` when it can't read the doc's first line; or a Javadoc comment, a `block_comment` in Java's grammar.
     ///
     /// - Parameters:
     ///   - node: The node.
     ///   - text: Reads a node's source text.
     /// - Returns: Whether it's a `/** */` comment.
     static func isDoc(_ node: Node, text: (Node) -> String?) -> Bool {
-        node.nodeType == "groovy_doc" || (node.nodeType == "comment" && (text(node)?.hasPrefix("/**") ?? false))
+        guard node.nodeType != "groovy_doc" else { return true }
+        return docCommentTypes.contains(node.nodeType ?? "") && (text(node)?.hasPrefix("/**") ?? false)
     }
 }

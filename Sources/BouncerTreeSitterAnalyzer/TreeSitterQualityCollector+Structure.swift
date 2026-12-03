@@ -37,16 +37,44 @@ extension TreeSitterQualityCollector {
         )
     }
 
-    /// Collects the fields a method reaches: through `this`, and by bare name in a language that allows it.
+    /// Collects the fields a method reaches: through `this`, and by bare name in a language that allows it; and the
+    /// methods it calls on its own object, in a language whose calls name their method in a field of their own.
     ///
     /// - Parameters:
     ///   - node: The method node.
     ///   - fields: The class's field names.
-    /// - Returns: The fields it references.
+    /// - Returns: The fields and methods it references.
     private func memberReferences(in node: Node, fields: Set<String>) -> Set<String> {
-        let reached = thisReferences(in: node)
+        let reached = thisReferences(in: node).union(selfCalls(in: node))
         guard quality.cohesion?.reachesBareFields == true else { return reached }
         return reached.union(identifierNames(in: node).intersection(fields))
+    }
+
+    /// Lists the methods a subtree calls on its own object, bare (`helper()`) or through the receiver
+    /// (`this.helper()`), for a language whose `CohesionSpec.selfCallNodeType` names such calls.
+    ///
+    /// - Parameter node: The subtree's root.
+    /// - Returns: The called methods' names.
+    private func selfCalls(in node: Node) -> Set<String> {
+        guard let cohesion = quality.cohesion, cohesion.selfCallNodeType != nil else { return [] }
+        var names: Set<String> = []
+        TreeWalk.forEach(node) { candidate in
+            if let name = selfCallName(candidate, cohesion: cohesion) { names.insert(name) }
+        }
+        return names
+    }
+
+    /// Names the method a call reaches on its own object: a bare call, or one through the receiver.
+    ///
+    /// - Parameters:
+    ///   - node: A node.
+    ///   - cohesion: The language's cohesion node types.
+    /// - Returns: The called method's name, or `nil` if the node isn't such a call.
+    private func selfCallName(_ node: Node, cohesion: CohesionSpec) -> String? {
+        guard node.nodeType == cohesion.selfCallNodeType else { return nil }
+        let receiver = node.child(byFieldName: cohesion.objectField).flatMap(text)
+        guard receiver == nil || receiver == cohesion.receiverText else { return nil }
+        return node.child(byFieldName: "name").flatMap(text)
     }
 
     /// Lists the text of every identifier in a subtree.

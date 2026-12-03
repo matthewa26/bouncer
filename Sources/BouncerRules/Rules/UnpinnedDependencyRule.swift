@@ -19,14 +19,16 @@ import BouncerCore
 ///   `revision:` are fine, since `Package.resolved` pins them.
 /// - Gradle build scripts (`build.gradle`, `*.gradle`, `*.gradle.kts`): a dynamic version (`+`, `1.+`, `latest.*`)
 ///   or a range without `dependencyLocking`, or a `-SNAPSHOT` in a release build (see `GradlePins`).
+/// - Maven `pom.xml`: a version range or `LATEST`/`RELEASE`, directly or through a property the pom sets, or a
+///   `-SNAPSHOT` in a release build (see `MavenPins`).
 public struct UnpinnedDependencyRule: Rule {
     public let id = "unpinned-dependency"
 
     /// Creates the rule.
     public init() {}
 
-    /// Flags each unpinned dependency in a `package.json`, `Cargo.toml`, `composer.json`, `Package.swift`, or Gradle
-    /// build script.
+    /// Flags each unpinned dependency in a `package.json`, `Cargo.toml`, `composer.json`, `Package.swift`, Gradle
+    /// build script, or `pom.xml`.
     ///
     /// - Parameters:
     ///   - file: The file to inspect.
@@ -50,9 +52,18 @@ public struct UnpinnedDependencyRule: Rule {
         case "Cargo.toml": CargoPins.problems(in: file.lines)
         case "composer.json": ComposerPins.problems(in: file.contents)
         case "Package.swift": SwiftPackagePins.problems(in: file.lines)
-        case let name where GradlePins.applies(to: name): GradlePins.problems(in: file.lines)
-        default: []
+        default: buildScriptProblems(in: file)
         }
+    }
+
+    /// Reads a JVM build file's unpinned dependencies: a Gradle build script's or a Maven `pom.xml`'s.
+    ///
+    /// - Parameter file: The file.
+    /// - Returns: The problems, or none for a file that isn't a build file.
+    private static func buildScriptProblems(in file: SourceFile) -> [PinProblem] {
+        let name = file.path.lastPathComponent
+        if GradlePins.applies(to: name) { return GradlePins.problems(in: file.lines) }
+        return name == "pom.xml" ? MavenPins.problems(in: file.contents) : []
     }
 }
 

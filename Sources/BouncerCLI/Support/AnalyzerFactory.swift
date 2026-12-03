@@ -6,12 +6,12 @@ import BouncerTreeSitterAnalyzer
 /// Builds the language-to-analyzer mapping every subcommand's engine uses.
 enum AnalyzerFactory {
     private static let heuristicLanguages: [Language] = [
-        .zsh, .bash, .powershell, .cpp, .java, .sql, .c
+        .zsh, .bash, .powershell, .cpp, .sql, .c
     ]
 
     /// Builds an analyzer for every language with dedicated support.
     ///
-    /// - Returns: The real-AST analyzers (Swift, Python, Go, TS, JS, Objective-C, Rust, PHP, Groovy), plus a
+    /// - Returns: The real-AST analyzers (Swift, Python, Go, TS, JS, Objective-C, Rust, PHP, Groovy, Java), plus a
     ///   heuristic one per other language.
     static func makeKnownAnalyzers() -> [Language: LanguageAnalyzer] {
         var analyzers: [Language: LanguageAnalyzer] = [.swift: SwiftSyntaxAnalyzer()]
@@ -25,7 +25,7 @@ enum AnalyzerFactory {
     ///
     /// - Returns: One analyzer per tree-sitter grammar.
     private static func makeTreeSitterAnalyzers() -> [TreeSitterAnalyzer] {
-        [TreeSitterLanguageSpec.python, .go, .typescript, .javascript, .rust, .php, .groovy]
+        [TreeSitterLanguageSpec.python, .go, .typescript, .javascript, .rust, .php, .groovy, .java]
             .map { TreeSitterAnalyzer(spec: $0) }
             + [TreeSitterAnalyzer(spec: .objc, fallback: HeuristicAnalyzer(language: .objc))]
     }

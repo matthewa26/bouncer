@@ -69,11 +69,13 @@ final class GroovyImportTests: XCTestCase {
         XCTAssertNil(resolve("static com.acme.billing.Missing.create", from: from, paths: conventional))
     }
 
-    func testLeavesExternalAndJavaImportsUnresolved() {
+    func testLeavesExternalImportsUnresolvedButLinksJavaClasses() {
         let from = "src/main/groovy/com/acme/billing/Invoice.groovy"
+        XCTAssertEqual(resolve("com.acme.legacy.Account", from: from, paths: conventional),
+                       "src/main/java/com/acme/legacy/Account.java")
         for specifier in [
             "groovy.transform.CompileStatic", "java.time.Instant", "spock.lang.Specification",
-            "org.apache.commons.lang3.StringUtils", "static java.lang.Math.max", "com.acme.legacy.Account"
+            "org.apache.commons.lang3.StringUtils", "static java.lang.Math.max"
         ] {
             XCTAssertNil(resolve(specifier, from: from, paths: conventional), specifier)
         }

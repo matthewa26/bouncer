@@ -9,7 +9,8 @@ final class RuleExampleSpotCheckTests: XCTestCase {
     private let specs: [String: (spec: TreeSitterLanguageSpec, path: String)] = [
         "typescript": (.typescript, "src/example.ts"), "javascript": (.javascript, "src/example.js"),
         "python": (.python, "app/example.py"), "go": (.go, "pkg/example.go"), "rust": (.rust, "src/example.rs"),
-        "php": (.php, "src/Example.php"), "objc": (.objc, "Sources/Example.m")
+        "php": (.php, "src/Example.php"), "objc": (.objc, "Sources/Example.m"),
+        "java": (.java, "src/main/java/demo/Example.java")
     ]
 
     private let checkedRules = [
@@ -17,7 +18,8 @@ final class RuleExampleSpotCheckTests: XCTestCase {
         "unsorted-imports", "duplicate-import", "trailing-whitespace", "consecutive-blank-lines", "insecure-http-url",
         "generic-error-message", "test-sleep", "file-name-mismatch", "python-bare-except", "python-debug-print",
         "resource-leak", "test-real-clock", "go-debug-print", "go-unwrapped-error", "rust-unwrap", "rust-debug-print",
-        "php-debug-output", "php-loose-comparison", "objc-debug-log"
+        "php-debug-output", "php-loose-comparison", "objc-debug-log", "java-system-out", "java-generic-exception-catch",
+        "java-print-stack-trace"
     ]
 
     private func reports(_ ruleID: String, in code: String, language: String) throws -> Bool {

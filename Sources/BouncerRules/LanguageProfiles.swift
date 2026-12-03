@@ -311,10 +311,6 @@ public enum LanguageProfiles {
                 message: "Remove debug output, or use a logger."
             ),
             PatternRuleSpec(
-                id: "java-print-stack-trace", pattern: #"\.printStackTrace\(\)"#,
-                message: "printStackTrace() writes to stderr silently; use a logger instead."
-            ),
-            PatternRuleSpec(
                 id: "skipped-test", pattern: #"@(Disabled|Ignore)\b"#,
                 message: "Skipped test; fix it or delete it."
             )

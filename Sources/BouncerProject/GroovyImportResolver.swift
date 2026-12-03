@@ -1,9 +1,10 @@
 import Foundation
 import BouncerCore
 
-/// Groovy: each file is a node, and an import of a class resolves to the file that declares it.
+/// Groovy and Java: each file is a node, and an import of a class resolves to the file that declares it, in either
+/// language, so a Groovy class importing a Java one (or the other way round) is an edge like any other.
 ///
-/// A `.groovy`, `.gvy`, or `.gy` file declares the class named after the file, in the package its `package`
+/// A `.groovy`, `.gvy`, `.gy`, or `.java` file declares the class named after the file, in the package its `package`
 /// statement names. A file without one is placed by its path under a conventional source root, a
 /// `src/<source set>/groovy` or `src/<source set>/java` folder at any depth (so Gradle subprojects' roots count),
 /// and is in the default package, which nothing imports, anywhere else. An import resolves to the file of the
@@ -11,13 +12,13 @@ import BouncerCore
 /// member of (`com.acme.billing.Invoice.Line`, `static com.acme.billing.Invoice.create`,
 /// `static com.acme.billing.Invoice.*`). `GroovyModuleFacts` turns a package wildcard into one class import per
 /// name the file uses. Imports of classes no project file declares, such as `groovy.*`, `java.*`, `spock.*`, and
-/// third-party packages, resolve to nothing. Java files aren't indexed by the project pass, so a Groovy import of a
-/// Java class resolves to nothing too. Gradle scripts and Jenkins pipelines declare no importable class; a Gradle
-/// script's imports of the project's own classes (such as `buildSrc`'s) still resolve.
+/// third-party packages, resolve to nothing. `JavaModuleFacts` writes Java's imports the same way. Gradle scripts
+/// and Jenkins pipelines declare no importable class; a Gradle script's imports of the project's own classes
+/// (such as `buildSrc`'s) still resolve.
 struct GroovyImportResolver: ImportResolver {
     /// The extensions of files that declare importable classes.
-    private static let classExtensions = ["groovy", "gvy", "gy"]
-    /// The extensions this resolver handles: class files, shell scripts, and Gradle build scripts.
+    private static let classExtensions = ["groovy", "gvy", "gy", "java"]
+    /// The extensions this resolver handles: class files, Groovy shell scripts, and Gradle build scripts.
     static let extensions = classExtensions + ["gsh", "gradle"]
     /// The folders, two below a `src` folder, that hold a source set's packages.
     private static let sourceRoots: Set<String> = ["groovy", "java"]

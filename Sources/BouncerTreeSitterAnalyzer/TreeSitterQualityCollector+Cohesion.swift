@@ -114,12 +114,23 @@ extension TreeSitterQualityCollector {
     /// Reports whether a class member is declared `static`.
     ///
     /// - Parameter member: The class-body member node.
-    /// - Returns: Whether one of its tokens is the `static` keyword, or a modifier node spelling it.
+    /// - Returns: Whether one of its tokens is the `static` keyword, or a modifier node spelling or holding it.
     func isStatic(_ member: Node) -> Bool {
         guard let keyword = quality.cohesion?.staticKeyword else { return false }
         let wrapper = quality.cohesion?.modifierNodeType
         return (0..<member.childCount).compactMap { member.child(at: $0) }.contains { child in
-            child.nodeType == keyword || (child.nodeType == wrapper && text(child) == keyword)
+            child.nodeType == keyword
+                || (child.nodeType == wrapper && (text(child) == keyword || holds(keyword, child)))
         }
+    }
+
+    /// Reports whether a modifier node holds a keyword among others, as Java's `modifiers` holds `static`.
+    ///
+    /// - Parameters:
+    ///   - keyword: The keyword token's type.
+    ///   - wrapper: The modifier node.
+    /// - Returns: Whether one of its tokens is the keyword.
+    private func holds(_ keyword: String, _ wrapper: Node) -> Bool {
+        (0..<wrapper.childCount).contains { wrapper.child(at: $0)?.nodeType == keyword }
     }
 }

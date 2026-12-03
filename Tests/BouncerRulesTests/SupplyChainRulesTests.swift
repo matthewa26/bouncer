@@ -271,6 +271,66 @@ final class SupplyChainRulesTests: XCTestCase {
             + "under the same version, in a release build; depend on a release.")
     }
 
+    func testFlagsMavenRangesAndNewestVersionsDirectlyOrThroughProperties() {
+        let pom = """
+            <project>
+              <version>1.4.0</version>
+              <properties>
+                <acme.version>[1.0,2.0)</acme.version>
+                <fixed.version>3.1.0</fixed.version>
+              </properties>
+              <dependencies>
+                <dependency>
+                  <groupId>org.acme</groupId>
+                  <artifactId>core</artifactId>
+                  <version>[1.0,2.0)</version>
+                </dependency>
+                <dependency>
+                  <artifactId>latest</artifactId>
+                  <groupId>org.acme</groupId>
+                  <version>LATEST</version>
+                </dependency>
+                <dependency><groupId>org.acme</groupId><artifactId>api</artifactId><version>${acme.version}</version>
+                </dependency>
+                <dependency><groupId>org.acme</groupId><artifactId>fixed</artifactId><version>${fixed.version}</version>
+                </dependency>
+                <dependency><groupId>org.acme</groupId><artifactId>p</artifactId><version>${parent.version}</version>
+                </dependency>
+                <!-- <dependency><groupId>org.acme</groupId><artifactId>old</artifactId><version>RELEASE</version>
+                </dependency> -->
+                <dependency><groupId>org.acme</groupId><artifactId>pinned</artifactId><version>[2.0]</version>
+                </dependency>
+                <dependency><groupId>org.acme</groupId><artifactId>managed</artifactId></dependency>
+              </dependencies>
+              <build><plugins><plugin>
+                <artifactId>maven-acme-plugin</artifactId>
+                <version>(,3.0]</version>
+              </plugin></plugins></build>
+            </project>
+            """
+        let found = UnpinnedDependencyRule().evaluate(file: file("pom.xml", pom), context: context)
+        XCTAssertEqual(found.map(\.line), [11, 16, 18, 32])
+        XCTAssertEqual(found.first?.message, "Dependency \"org.acme:core\" is \"[1.0,2.0)\", which resolves to "
+            + "whatever is newest when the build runs; declare an exact version.")
+        XCTAssertEqual(found[2].message, "Dependency \"org.acme:api\" is \"[1.0,2.0)\" (from ${acme.version}), which "
+            + "resolves to whatever is newest when the build runs; declare an exact version.")
+        XCTAssertTrue(found[3].message.hasPrefix("Plugin \"maven-acme-plugin\" is \"(,3.0]\""))
+    }
+
+    func testFlagsMavenSnapshotsOnlyInAReleaseBuild() {
+        let dependency = "<dependencies>\n<dependency><groupId>org.acme</groupId><artifactId>core</artifactId>\n"
+            + "<version>2.0-SNAPSHOT</version></dependency>\n</dependencies>\n</project>\n"
+        let release = "<project>\n<version>1.4.0</version>\n" + dependency
+        let snapshot = "<project>\n<version>1.5.0-SNAPSHOT</version>\n" + dependency
+        let inherited = "<project>\n<parent><groupId>org.acme</groupId><artifactId>parent</artifactId>"
+            + "<version>7</version></parent>\n" + dependency
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "pom.xml", release), [5])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "pom.xml", snapshot), [])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "module/pom.xml", inherited), [5])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "pom.xml", "<project>\n" + dependency), [], "No version")
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "other.xml", release), [])
+    }
+
     func testIgnoresFilesThatAreNotManifests() {
         XCTAssertEqual(lines(UnpinnedDependencyRule(), "config.json", "{\"dependencies\": {\"a\": \"*\"}}"), [])
     }

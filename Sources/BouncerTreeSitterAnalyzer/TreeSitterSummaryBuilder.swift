@@ -66,9 +66,10 @@ final class TreeSitterSummaryBuilder {
     /// - Parameter root: The parse tree's root node.
     /// - Returns: The size markers and shape facts, or `nil` without a quality spec.
     private func collectShapes(_ root: Node) -> (markers: [CollectedMarker], facts: ShapeFacts)? {
-        let namingParents = Set(spec.nameSourceParents.keys)
+        let namingParents = Set(spec.nameSourceParents.keys), roles = spec.roles
         return quality.map {
-            TreeSitterShapeCollector(spec: $0.quality.shapes, namingParents: namingParents, text: text).collect(root)
+            TreeSitterShapeCollector(spec: $0.quality.shapes, namingParents: namingParents, roles: roles, text: text)
+                .collect(root)
         }
     }
 
@@ -88,8 +89,8 @@ final class TreeSitterSummaryBuilder {
     /// - Parameter node: The node to classify and collect.
     private func visit(_ node: Node) {
         guard let type = node.nodeType else { return }
-        if spec.functionNodeTypes.contains(type) { collectFunction(node) }
-        if spec.classNodeTypes.contains(type) { collectType(node) }
+        if spec.isFunction(node, text: text) { collectFunction(node) }
+        if spec.isType(node, text: text) { collectType(node) }
         if let field = spec.typeExtensionNodeTypes[type] { collectExtension(node, typeField: field) }
         if spec.switchNodeTypes.contains(type) { collectSwitch(node) }
         if spec.importNodeTypes.contains(type) || isImportCall(node, type: type) { importCount += 1 }
@@ -227,7 +228,7 @@ final class TreeSitterSummaryBuilder {
         var count = 0
         for index in 0..<node.childCount {
             guard let child = node.child(at: index), let type = child.nodeType else { continue }
-            if spec.decisionNodeTypes.contains(type) { count += 1 }
+            if child.isNamed, spec.decisionNodeTypes.contains(type) { count += 1 }
             if type == spec.logicalOperatorNodeType, isLogicalOperator(child) { count += 1 }
             count += countBranches(in: child)
         }
@@ -240,7 +241,7 @@ final class TreeSitterSummaryBuilder {
     /// - Parameter node: The node to check.
     /// - Returns: Whether its `operator` field is a logical operator.
     private func isLogicalOperator(_ node: Node) -> Bool {
-        guard let op = node.child(byFieldName: "operator").flatMap(text) else { return false }
+        guard let op = BinaryOperator.token(of: node).flatMap(text) else { return false }
         let own = spec.quality?.complexity.logicalOperators ?? []
         return op == "&&" || op == "||" || op == "??" || own.contains(op)
     }
@@ -255,7 +256,7 @@ final class TreeSitterSummaryBuilder {
         var count = 0
         for index in 0..<node.childCount {
             guard let child = node.child(at: index) else { continue }
-            if let type = child.nodeType, types.contains(type) { count += 1 }
+            if child.isNamed, let type = child.nodeType, types.contains(type) { count += 1 }
             count += countDescendants(of: child, matching: types)
         }
         return count

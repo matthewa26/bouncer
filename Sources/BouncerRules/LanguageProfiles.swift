@@ -20,7 +20,7 @@ public enum LanguageProfiles {
         .swift: swift, .python: python, .zsh: shell, .bash: shell,
         .powershell: powershell, .typescript: javascriptLike, .javascript: javascriptLike,
         .cpp: cpp, .java: java, .go: go, .sql: sql, .c: c, .objc: objc,
-        .rust: rust, .php: php
+        .rust: rust, .php: php, .groovy: groovy
     ]
 
     private static let python = LanguageProfile(

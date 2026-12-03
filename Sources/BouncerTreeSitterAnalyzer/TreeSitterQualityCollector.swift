@@ -70,22 +70,26 @@ struct TreeSitterQualityCollector {
             .filter { !spec.receiverNames.contains(text($0) ?? "") }
     }
 
-    /// Lists a function's parameter-list entries: its `parameters` field's children, or a C function's or
-    /// Objective-C method's entries.
+    /// Lists a function's parameter-list entries: its `parameters` field's children, a C function's or
+    /// Objective-C method's entries, or those its language's roles find, such as a Groovy closure's.
     ///
     /// - Parameter node: The function node.
     /// - Returns: The entries, or `nil` if the function has no parameter list.
     private func parameterEntries(of node: Node) -> [Node]? {
-        guard let list = node.child(byFieldName: "parameters") else { return spec.cDeclarations?.parameters(of: node) }
+        guard let list = node.child(byFieldName: "parameters") else {
+            return spec.cDeclarations?.parameters(of: node) ?? spec.roles?.parameters(of: node)
+        }
         return (0..<list.namedChildCount).compactMap { list.namedChild(at: $0) }
     }
 
-    /// Names a function from its `name` field, or a C function's declarator or Objective-C method's selector.
+    /// Names a function from its `name` field, a C function's declarator or Objective-C method's selector, or its
+    /// language's roles.
     ///
     /// - Parameter node: The function node.
     /// - Returns: The name, or `""` without one.
     func ownName(of node: Node) -> String {
-        node.child(byFieldName: "name").flatMap(text) ?? spec.cDeclarations?.name(of: node, text: text) ?? ""
+        node.child(byFieldName: "name").flatMap(text) ?? spec.cDeclarations?.name(of: node, text: text)
+            ?? spec.roles?.functionName(of: node, text: text) ?? ""
     }
 
     /// Counts the parameters in a list of parameter nodes, where one Go node can declare several names.
@@ -156,7 +160,7 @@ struct TreeSitterQualityCollector {
     private func walk(_ node: Node, depth: Depth, tally: inout Tally) {
         guard let type = node.nodeType else { return }
         tally.score += increment(for: node, type: type, nesting: depth.nesting)
-        if type == quality.complexity.returnNodeType, !depth.inNestedFunction { tally.returns += 1 }
+        if type == quality.complexity.returnNodeType, node.isNamed, !depth.inNestedFunction { tally.returns += 1 }
         if isTypeCheck(node, type: type) { tally.typeChecks += 1 }
         if !depth.inNestedFunction { tally.locals.formUnion(localNames(of: node, type: type)) }
         let childDepth = nestedDepth(below: node, type: type, from: depth)
@@ -194,11 +198,22 @@ struct TreeSitterQualityCollector {
         if isNestingStructure(node, type: type) {
             next.nesting += 1
             next.control += 1
-        } else if spec.functionNodeTypes.contains(type) || quality.complexity.closureNodeTypes.contains(type) {
+        } else if isNestedFunction(node, type: type) {
             next.nesting += 1
             next.inNestedFunction = true
         }
         return next
+    }
+
+    /// Reports whether a node is a function inside the one being measured: a declared function, as the language's
+    /// roles judge it, or a closure.
+    ///
+    /// - Parameters:
+    ///   - node: The node.
+    ///   - type: Its type.
+    /// - Returns: Whether it starts a nested function.
+    func isNestedFunction(_ node: Node, type: String) -> Bool {
+        spec.isFunction(node, text: text) || quality.complexity.closureNodeTypes.contains(type)
     }
 
     /// Reports whether a node opens a nesting structure, excluding an `else if`'s `if`.
@@ -229,7 +244,7 @@ struct TreeSitterQualityCollector {
     /// - Parameter node: The binary-expression node.
     /// - Returns: The operator if it's one of the language's logical operators, otherwise `nil`.
     private func logicalOperator(of node: Node) -> String? {
-        let op = node.child(byFieldName: "operator").flatMap(text)
+        let op = BinaryOperator.token(of: node).flatMap(text)
         return op.flatMap { quality.complexity.logicalOperators.contains($0) ? $0 : nil }
     }
 }

@@ -23,12 +23,24 @@ extension TreeSitterQualityCollector {
     func paths(through node: Node, flow: FlowSpec) -> Int {
         let type = node.nodeType ?? ""
         if type == flow.ifNodeType { return ifPaths(node, flow: flow) }
-        if spec.functionNodeTypes.contains(type) || quality.complexity.closureNodeTypes.contains(type) { return 1 }
+        if isNestedFunction(node, type: type) { return 1 }
         if flow.switchNodeTypes.contains(type) { return switchPaths(node, flow: flow) }
         if flow.tryNodeTypes.contains(type) { return tryPaths(node, flow: flow) }
         let sequence = product(namedChildren(of: node), flow: flow)
         let extra = flow.loopNodeTypes.contains(type) ? 1 + operators(in: node.child(byFieldName: "condition")) : 0
         return PathCount.add(sequence, type == quality.complexity.ternaryNodeType ? 1 : extra)
+    }
+
+    /// Counts the paths through a function's body, which for a Groovy closure is the function node itself.
+    ///
+    /// - Parameters:
+    ///   - body: The function's body.
+    ///   - function: The function node.
+    ///   - flow: The language's flow node types.
+    /// - Returns: The body's NPath value.
+    func bodyPaths(_ body: Node, of function: Node, flow: FlowSpec) -> Int {
+        guard body.range == function.range else { return paths(through: body, flow: flow) }
+        return product(namedChildren(of: body), flow: flow)
     }
 
     /// Multiplies the paths of nodes run one after another.
@@ -58,7 +70,8 @@ extension TreeSitterQualityCollector {
     ///   - flow: The language's flow node types.
     /// - Returns: Its paths.
     private func ifPaths(_ node: Node, flow: FlowSpec) -> Int {
-        let alternatives = (0..<node.childCount).filter { node.fieldNameForChild(at: $0) == "alternative" }
+        let field = quality.complexity.alternativeField ?? "alternative"
+        let alternatives = (0..<node.childCount).filter { node.fieldNameForChild(at: $0) == field }
             .compactMap { node.child(at: $0) }
         let branches = [node] + alternatives.filter { $0.nodeType == flow.elifNodeType }
         let others = alternatives.filter { $0.nodeType != flow.elifNodeType }

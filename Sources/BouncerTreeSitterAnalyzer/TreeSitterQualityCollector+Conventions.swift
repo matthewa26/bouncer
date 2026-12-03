@@ -29,7 +29,8 @@ extension TreeSitterQualityCollector {
     ///   - type: Its type.
     /// - Returns: The `else` node to report at, or `nil`.
     func elseAfterExit(_ node: Node, type: String) -> Node? {
-        guard type == conventions.ifNodeType, let alternative = node.child(byFieldName: "alternative"),
+        let alternativeField = quality.complexity.alternativeField ?? "alternative"
+        guard type == conventions.ifNodeType, let alternative = node.child(byFieldName: alternativeField),
               let consequence = node.child(byFieldName: quality.flow?.consequenceField ?? "consequence"),
               let last = lastStatement(in: consequence) else { return nil }
         return quality.statements.jumpNodeTypes.contains(last.nodeType ?? "") ? alternative : nil
@@ -75,7 +76,8 @@ extension TreeSitterQualityCollector {
         conventions.typeChecks.contains { match in
             guard match.nodeType == type else { return false }
             guard let field = match.field else { return true }
-            return node.child(byFieldName: field).flatMap(text).map(match.texts.contains) ?? false
+            let value = field == "operator" ? BinaryOperator.token(of: node) : node.child(byFieldName: field)
+            return value.flatMap(text).map(match.texts.contains) ?? false
         }
     }
 
@@ -114,7 +116,8 @@ extension TreeSitterQualityCollector {
         (attributes(of: node, tests: tests).compactMap(text) + [text(node) ?? ""]).joined(separator: "\n")
     }
 
-    /// Lists a function's attributes: its own attribute field, then those directly above it, nearest first.
+    /// Lists a function's attributes: its own attribute field or children, then those directly above it, nearest
+    /// first.
     ///
     /// - Parameters:
     ///   - node: The function.
@@ -122,6 +125,8 @@ extension TreeSitterQualityCollector {
     /// - Returns: The attribute nodes, or none for a language without attributes.
     private func attributes(of node: Node, tests: TestSpec) -> [Node] {
         var found = tests.attributeField.flatMap { node.child(byFieldName: $0) }.map { [$0] } ?? []
+        found += tests.attributeChildNodeType.map { type in namedChildren(of: node).filter { $0.nodeType == type } }
+            ?? []
         var current = node.previousNamedSibling
         while let sibling = current, tests.attributeNodeTypes.contains(sibling.nodeType ?? "") {
             found.append(sibling)

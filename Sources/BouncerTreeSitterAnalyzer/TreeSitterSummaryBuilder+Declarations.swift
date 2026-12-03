@@ -16,7 +16,7 @@ extension TreeSitterSummaryBuilder {
     /// - Returns: The name, or `CollectedFunction.anonymousName` for an unbound expression.
     func functionName(of node: Node) -> String {
         node.child(byFieldName: "name").flatMap(text) ?? spec.cDeclarations?.name(of: node, text: text)
-            ?? boundName(of: node) ?? CollectedFunction.anonymousName
+            ?? spec.roles?.functionName(of: node, text: text) ?? boundName(of: node) ?? CollectedFunction.anonymousName
     }
 
     /// Resolves the name an anonymous function gets from the node that binds it.
@@ -98,29 +98,31 @@ extension TreeSitterSummaryBuilder {
         return hasPrecedingComment(anchor, prefix: "///") || hasPrecedingComment(anchor, prefix: "/**")
     }
 
-    /// Reads a function's body: its `body` field, or for a C-family grammar its body block child.
+    /// Reads a function's body: its `body` field, for a C-family grammar its body block child, or one its language's
+    /// roles find, such as a Groovy closure, which is its own body.
     ///
     /// - Parameter node: The function node.
     /// - Returns: The body, or `nil` for a declaration without one.
     func functionBody(of node: Node) -> Node? {
-        node.child(byFieldName: "body") ?? spec.cDeclarations?.body(of: node)
+        node.child(byFieldName: "body") ?? spec.cDeclarations?.body(of: node) ?? spec.roles?.functionBody(of: node)
     }
 
-    /// Reads a type's body: its `body` field, or for a C-family grammar the type node, which holds its members.
+    /// Reads a type's body: its `body` field, for a C-family grammar the type node, which holds its members, or one its
+    /// language's roles find.
     ///
     /// - Parameter node: The type node.
     /// - Returns: The body, or `nil` for a declaration without one.
     func typeBody(of node: Node) -> Node? {
-        node.child(byFieldName: "body") ?? (spec.cDeclarations == nil ? nil : node)
+        node.child(byFieldName: "body") ?? (spec.cDeclarations == nil ? spec.roles?.typeBody(of: node) : node)
     }
 
-    /// Names a type: its `name` field, or for a C-family grammar its identifier and category.
+    /// Names a type: its `name` field, for a C-family grammar its identifier and category, or its language's roles.
     ///
     /// - Parameter node: The type node.
     /// - Returns: The name, or `"<anonymous>"` without one.
     func typeName(of node: Node) -> String {
         node.child(byFieldName: "name").flatMap(text) ?? spec.cDeclarations?.typeName(of: node, text: text)
-            ?? "<anonymous>"
+            ?? spec.roles?.typeName(of: node, text: text) ?? "<anonymous>"
     }
 
     /// Counts a type's members: its body's named children (less non-members such as Rust's comments), or for a
@@ -185,6 +187,7 @@ extension TreeSitterSummaryBuilder {
         case .jsdoc: hasPrecedingComment(declarationAnchor(of: node), prefix: "/**")
         case .cDocComment: hasCDocComment(node)
         case .rustDoc: hasRustDoc(node)
+        case .groovydoc: isGroovyDocumented(node)
         }
     }
 }

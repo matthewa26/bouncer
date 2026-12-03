@@ -20,6 +20,8 @@ enum DocumentationStyle: Sendable {
     /// A `///` or `/** */` comment above the declaration's attributes, a `#[doc = …]` attribute, or a `//!`
     /// comment opening its body, as in Rust.
     case rustDoc
+    /// A Groovydoc `/** */` comment directly above the declaration, whose annotations sit inside it, as in Groovy.
+    case groovydoc
 }
 
 /// How a language's naming convention signals a declaration's access level.
@@ -89,6 +91,9 @@ public struct TreeSitterLanguageSpec: Sendable {
     var nonMemberNodeTypes: Set<String> = []
     /// Finds the language's own smells that need more than one node to judge, or `nil` for none.
     var smells: LanguageSmellExtractor?
+    /// Tells apart what nodes of one type are, for a grammar that gives several things one node type, or `nil` when
+    /// every function and type node type means just that.
+    var roles: NodeRoles?
 
     /// Picks the grammar for a file, honoring any per-extension override.
     ///
@@ -96,6 +101,120 @@ public struct TreeSitterLanguageSpec: Sendable {
     /// - Returns: The grammar to parse the file with.
     func grammar(forExtension fileExtension: String) -> SwiftTreeSitter.Language {
         grammarOverrides[fileExtension.lowercased()] ?? language
+    }
+
+    /// Adapts the spec to one file, for a language whose roles depend on the kind of file, such as a Gradle script.
+    ///
+    /// - Parameter name: The file's name.
+    /// - Returns: The spec to analyze that file with.
+    func forFile(named name: String) -> TreeSitterLanguageSpec {
+        var spec = self
+        spec.roles = roles?.forFile(named: name)
+        return spec
+    }
+
+    /// Reports whether a node is a function: its type is a function node type, and the roles, if any, agree.
+    ///
+    /// - Parameters:
+    ///   - node: The node.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Whether it's a function to measure.
+    func isFunction(_ node: Node, text: (Node) -> String?) -> Bool {
+        functionNodeTypes.contains(node.nodeType ?? "") && (roles?.isFunction(node, text: text) ?? true)
+    }
+
+    /// Reports whether a node is a type: its type is a class node type, and the roles, if any, agree.
+    ///
+    /// - Parameters:
+    ///   - node: The node.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Whether it's a type declaration.
+    func isType(_ node: Node, text: (Node) -> String?) -> Bool {
+        classNodeTypes.contains(node.nodeType ?? "") && (roles?.isType(node, text: text) ?? true)
+    }
+}
+
+/// Says what a node is, for a grammar whose node types each cover several things, such as Groovy's `closure`, which is
+/// a closure, a class body, a method body, or an `if`'s block; and reads the names, bodies, and parameters such nodes
+/// keep outside the usual `name`, `body`, and `parameters` fields.
+protocol NodeRoles: Sendable {
+    /// Adapts the roles to one file.
+    ///
+    /// - Parameter name: The file's name.
+    /// - Returns: The roles for that file.
+    func forFile(named name: String) -> NodeRoles
+
+    /// Reports whether a node of a function node type is a function.
+    ///
+    /// - Parameters:
+    ///   - node: The node.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Whether to measure it as one.
+    func isFunction(_ node: Node, text: (Node) -> String?) -> Bool
+
+    /// Reports whether a node of a class node type is a type.
+    ///
+    /// - Parameters:
+    ///   - node: The node.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Whether to measure it as one.
+    func isType(_ node: Node, text: (Node) -> String?) -> Bool
+
+    /// Names a function that has no `name` field.
+    ///
+    /// - Parameters:
+    ///   - node: The function.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Its name, or `nil` for an anonymous one.
+    func functionName(of node: Node, text: (Node) -> String?) -> String?
+
+    /// Finds a function's body when it has no `body` field.
+    ///
+    /// - Parameter node: The function.
+    /// - Returns: Its body, which may be the node itself.
+    func functionBody(of node: Node) -> Node?
+
+    /// Lists a function's parameters when it has no `parameters` field.
+    ///
+    /// - Parameter node: The function.
+    /// - Returns: Its parameter entries, or `nil` if it has no list.
+    func parameters(of node: Node) -> [Node]?
+
+    /// Names a type that has no `name` field.
+    ///
+    /// - Parameters:
+    ///   - node: The type.
+    ///   - text: Reads a node's source text.
+    /// - Returns: Its name, or `nil`.
+    func typeName(of node: Node, text: (Node) -> String?) -> String?
+
+    /// Finds a type's body when it has no `body` field.
+    ///
+    /// - Parameter node: The type.
+    /// - Returns: Its body, which may be the node itself.
+    func typeBody(of node: Node) -> Node?
+}
+
+/// Reads a binary expression's operator.
+enum BinaryOperator {
+    /// Finds a binary expression's operator: its `operator` field, or in a grammar without one, such as Groovy's
+    /// `binary_op`, its first unnamed token after the left operand.
+    ///
+    /// - Parameter node: The binary expression.
+    /// - Returns: The operator token, or `nil`.
+    static func token(of node: Node) -> Node? {
+        if let field = node.child(byFieldName: "operator") { return field }
+        guard node.childCount > 1 else { return nil }
+        return (1..<node.childCount).lazy.compactMap { node.child(at: $0) }.first { !$0.isNamed }
+    }
+
+    /// Lists a binary expression's operands: its `left` and `right` fields, or without them its named children.
+    ///
+    /// - Parameter node: The binary expression.
+    /// - Returns: The operands.
+    static func operands(of node: Node) -> [Node] {
+        let fields = ["left", "right"].compactMap { node.child(byFieldName: $0) }
+        return fields.isEmpty ? TreeWalk.namedChildren(node) : fields
     }
 }
 

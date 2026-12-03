@@ -94,6 +94,8 @@ struct TestSpec: Sendable {
     /// A pattern the file's path must match for its functions to be tests, such as PHP's `tests/` folders;
     /// `nil` makes any file's functions tests by the other conventions.
     var pathPattern: String?
+    /// A child node type holding one of the function's own attributes, such as Groovy's `annotation` (`@Test`).
+    var attributeChildNodeType: String?
 }
 
 /// What scores cognitive complexity, deepens nesting, and counts as a `return`.
@@ -144,6 +146,8 @@ struct StatementSpec: Sendable {
     /// Statements that wrap one expression, such as Rust's `expression_statement`, whose expression is what
     /// jumps (`return x;`).
     var wrapperNodeTypes: Set<String> = []
+    /// The `catch` node's field holding its block, such as Groovy's `catch_body` on a `try_statement`.
+    var catchBodyField = "body"
 }
 
 /// Number literals, and which surrounding constructs give a number a name.
@@ -176,6 +180,13 @@ struct CohesionSpec: Sendable {
     var fieldElementNodeType: String?
     /// A sigil a declared field's name starts with but `this.x` access leaves off, such as PHP's `$`.
     var fieldSigil: String?
+    /// Whether a member access names its receiver and member only in its text (`this.count`), as Groovy's
+    /// `dotted_identifier` does, rather than in `objectField` and `propertyField`.
+    var readsAccessText = false
+    /// Whether a method reaches a field by its bare name, as Groovy's `count` for `this.count`, beside `this.x`.
+    var reachesBareFields = false
+    /// A node wrapping each modifier keyword, such as Groovy's `modifier`, holding `staticKeyword` as its text.
+    var modifierNodeType: String?
 }
 
 extension TreeSitterQualitySpec {

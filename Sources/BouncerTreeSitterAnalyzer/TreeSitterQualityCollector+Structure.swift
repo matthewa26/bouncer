@@ -32,9 +32,31 @@ extension TreeSitterQualityCollector {
     /// - Returns: Its graph entry.
     private func graphMethod(_ method: (name: String, node: Node), fields: Set<String>) -> CohesionGraph.Method {
         CohesionGraph.Method(
-            name: method.name, references: thisReferences(in: method.node),
+            name: method.name, references: memberReferences(in: method.node, fields: fields),
             delegate: delegate(of: method, fields: fields)
         )
+    }
+
+    /// Collects the fields a method reaches: through `this`, and by bare name in a language that allows it.
+    ///
+    /// - Parameters:
+    ///   - node: The method node.
+    ///   - fields: The class's field names.
+    /// - Returns: The fields it references.
+    private func memberReferences(in node: Node, fields: Set<String>) -> Set<String> {
+        let reached = thisReferences(in: node)
+        guard quality.cohesion?.reachesBareFields == true else { return reached }
+        return reached.union(identifierNames(in: node).intersection(fields))
+    }
+
+    /// Lists the text of every identifier in a subtree.
+    ///
+    /// - Parameter node: The subtree's root.
+    /// - Returns: The identifiers' names.
+    private func identifierNames(in node: Node) -> Set<String> {
+        var names: Set<String> = node.nodeType == "identifier" ? Set(text(node).map { [$0] } ?? []) : []
+        for child in namedChildren(of: node) { names.formUnion(identifierNames(in: child)) }
+        return names
     }
 
     /// Lists the names of the fields a class body declares, leaving out fields that hold functions.
@@ -43,9 +65,8 @@ extension TreeSitterQualityCollector {
     /// - Returns: The field names.
     private func declaredFields(_ members: [Node]) -> Set<String> {
         Set(members.flatMap { member -> [String] in
-            let value = member.child(byFieldName: "value")?.nodeType ?? ""
             guard let cohesion = quality.cohesion, let field = cohesion.fieldNameFields[member.nodeType ?? ""],
-                  !spec.functionNodeTypes.contains(value) else { return [] }
+                  !holdsFunction(member) else { return [] }
             let holders = cohesion.fieldElementNodeType.map { element in
                 namedChildren(of: member).filter { $0.nodeType == element }
             } ?? [member]
@@ -68,10 +89,10 @@ extension TreeSitterQualityCollector {
     /// - Returns: The function node, or `nil` for any other member.
     func functionDefinition(_ member: Node) -> Node? {
         let type = member.nodeType ?? ""
-        if spec.functionNodeTypes.contains(type) { return member }
+        if spec.isFunction(member, text: text) { return member }
         if type == "decorated_definition" { return member.child(byFieldName: "definition").flatMap(functionDefinition) }
         let value = member.child(byFieldName: "value")
-        return spec.functionNodeTypes.contains(value?.nodeType ?? "") ? value : nil
+        return value.map { spec.isFunction($0, text: text) } == true ? value : nil
     }
 
     /// Reports whether a class isn't exported or abstract and declares no superclass, decorator, or type

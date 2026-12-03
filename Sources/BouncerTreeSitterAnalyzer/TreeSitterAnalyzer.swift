@@ -74,6 +74,7 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     private func findings(root: Node, file: SourceFile, context: AnalysisContext) -> [Finding] {
         let unused = spec.deadCode?.unusedDeclarations(in: DeadCodeTree(root: root, file: file)) ?? []
         let path = file.relativePath(under: context.repoRoot)
+        let spec = self.spec.forFile(named: file.path.lastPathComponent)
         let summary = TreeSitterSummaryBuilder(spec: spec, source: file.contents, path: path)
             .build(root: root, unused: unused)
         let smells = spec.smells?.findings(in: SmellTree(root: root, file: file, context: context)) ?? []
@@ -89,7 +90,8 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     public func measureFunctions(file: SourceFile) throws -> [FunctionMeasure]? {
         let root = try parse(file)
         if let fallback = fallback(for: root) { return try fallback.measureFunctions(file: file) }
-        let builder = TreeSitterSummaryBuilder(spec: spec, source: file.contents, path: file.path.path)
+        let fileSpec = spec.forFile(named: file.path.lastPathComponent)
+        let builder = TreeSitterSummaryBuilder(spec: fileSpec, source: file.contents, path: file.path.path)
         let summary = builder.build(root: root)
         let profile = LanguageProfiles.profile(for: spec.coreLanguage)
         return DeclarationFindings.measures(summary, file: file, profile: profile)

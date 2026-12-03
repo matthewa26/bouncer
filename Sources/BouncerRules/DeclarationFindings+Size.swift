@@ -38,7 +38,7 @@ extension DeclarationFindings {
             let count = logicalLines(in: file, from: type.startLine, to: type.endLine)
             guard count > maxLines else { return nil }
             let message = "Type \"\(type.name)\" has \(count) logical lines, over the \(maxLines)-line limit."
-            return finding("large-type", type.startLine, message, settings.severity, file)
+            return finding("large-type", type.startLine, message, settings.severity, file).spanning(to: type.endLine)
         }
     }
 
@@ -57,9 +57,9 @@ extension DeclarationFindings {
         let maxLines = settings.parameters.int("maxLines", default: 20)
         let long = summary.shapes.closures.map { ($0, logicalLines(in: file, from: $0.startLine, to: $0.endLine)) }
             .filter { $0.1 > maxLines }
-        return long.filter { inner in !long.contains { encloses($0.0, inner.0) } }.map { closure, count in
+        return long.filter { inner in !long.contains { encloses($0.0, inner.0) } }.map { span, count in
             let message = "Closure has \(count) logical lines, over the \(maxLines)-line limit; name it as a function."
-            return finding("long-closure", closure.startLine, message, settings.severity, file)
+            return finding("long-closure", span.startLine, message, settings.severity, file).spanning(to: span.endLine)
         }
     }
 

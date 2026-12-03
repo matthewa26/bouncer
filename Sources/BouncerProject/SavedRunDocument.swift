@@ -6,13 +6,14 @@ import BouncerCore
 /// of numbers, so millions of findings stay small on disk.
 struct SavedRunDocument: Codable {
     /// The layout's version; a file in any other layout is ignored.
-    static let currentFormat = 1
+    static let currentFormat = 2
     /// The severity names; a finding's severity index points into this list.
     static let severityOrder: [Severity] = [.error, .warning, .info]
-    /// How many numbers a file's finding takes: line, rule, severity, message.
-    static let fileStride = 4
-    /// How many numbers a later pass's finding takes: path, line, rule, severity, message.
-    static let otherStride = 5
+    /// How many numbers a file's finding takes: line, rule, severity, message, and how many lines past its line
+    /// its code runs (0 for a single line).
+    static let fileStride = 5
+    /// How many numbers a later pass's finding takes: path, then a file's finding's numbers.
+    static let otherStride = 6
 
     /// The layout's version.
     let format: Int
@@ -114,13 +115,14 @@ private struct SavedRunTables {
         )
     }
 
-    /// Encodes one finding as its line, rule, severity, and message indices.
+    /// Encodes one finding as its line, rule, severity, and message indices, and how far its code runs past its line.
     ///
     /// - Parameter finding: The finding.
     /// - Returns: The numbers.
     mutating func row(_ finding: SavedRun.SavedFinding) -> [Int] {
         let severity = SavedRunDocument.severityOrder.firstIndex(of: finding.severity) ?? 0
-        return [finding.line, rules.index(of: finding.ruleID), severity, messages.index(of: finding.message)]
+        let extent = (finding.endLine ?? finding.line) - finding.line
+        return [finding.line, rules.index(of: finding.ruleID), severity, messages.index(of: finding.message), extent]
     }
 }
 
@@ -158,6 +160,8 @@ private struct SavedRunReader {
         static let severity = 2
         /// The message index.
         static let message = 3
+        /// How many lines past the line the finding's code runs.
+        static let extent = 4
     }
 
     /// The document.
@@ -205,7 +209,7 @@ private struct SavedRunReader {
         }
     }
 
-    /// Reads one finding from its line, rule, severity, and message numbers.
+    /// Reads one finding from its line, rule, severity, message, and extent numbers.
     ///
     /// - Parameter row: The numbers.
     /// - Returns: The finding.
@@ -216,6 +220,7 @@ private struct SavedRunReader {
         return SavedRun.SavedFinding(
             ruleID: try lookup(document.rules, numbers[Column.rule]),
             severity: try lookup(severities, numbers[Column.severity]), line: numbers[Column.line],
+            endLine: numbers[Column.extent] > 0 ? numbers[Column.line] + numbers[Column.extent] : nil,
             message: try lookup(document.messages, numbers[Column.message])
         )
     }

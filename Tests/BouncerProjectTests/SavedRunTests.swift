@@ -112,7 +112,9 @@ final class SavedRunTests: XCTestCase {
 
     func testSavedRunRoundTripsThroughTheCompactFormat() throws {
         let finding = SavedRun.SavedFinding(ruleID: "force-unwrap", severity: .warning, line: 3, message: "Unwrap.")
-        let error = SavedRun.SavedFinding(ruleID: "long-function", severity: .error, line: 9, message: "Too long.")
+        let error = SavedRun.SavedFinding(
+            ruleID: "long-function", severity: .error, line: 9, endLine: 60, message: "Too long."
+        )
         let run = SavedRun(
             key: SavedRun.Key(version: "1.2.0", config: "abc", root: "/repo"),
             files: [

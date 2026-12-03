@@ -69,6 +69,26 @@ final class SwiftShapeRulesTests: XCTestCase {
         XCTAssertEqual(try lines(of: "long-closure", in: contents, settings: settings), [2])
     }
 
+    func testFunctionAndClosureFindingsSpanTheWholeBody() throws {
+        let contents = """
+            func f(_ xs: [Int]) {
+                xs.forEach { x in
+                    print(x)
+                    print(x)
+                    print(x)
+                }
+            }
+            """
+        let settings = setting("long-closure", ["maxLines": .int(2)])
+            .merging(setting("long-function", ["maxLines": .int(2)])) { first, _ in first }
+            .merging(setting("long-parameter-list", ["maxParameters": .int(0)])) { first, _ in first }
+        let found = try findings(contents, settings: settings)
+        let spans = found.reduce(into: [String: Int?]()) { $0[$1.ruleID] = $1.endLine }
+        XCTAssertEqual(spans["long-closure"], 6)
+        XCTAssertEqual(spans["long-function"], 7)
+        XCTAssertEqual(spans["long-parameter-list"], .some(nil), "a signature rule points at the declaration only")
+    }
+
     func testLongClosureSkipsInitializersSuiteBlocksAndResultBuilders() throws {
         let contents = """
             lazy var view: Int = {

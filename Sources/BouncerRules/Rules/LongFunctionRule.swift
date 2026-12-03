@@ -44,6 +44,6 @@ public struct LongFunctionRule: Rule {
         let count = LogicalLineCounter.count(in: file, range: block.startLine...block.endLine, profile: profile)
         guard count > maxLines else { return nil }
         let message = "Function has \(count) logical lines, over the \(maxLines)-line limit."
-        return Finding(ruleID: id, severity: severity, filePath: file.path, line: block.startLine + 1, message: message)
+        return block.finding(id, severity: severity, in: file, message: message)
     }
 }

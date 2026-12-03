@@ -151,16 +151,19 @@ public enum DeclarationFindings {
         let value: @Sendable (FunctionMetrics) -> Int
         let describe: @Sendable (Int) -> String
         var optIn = false
+        /// Whether the measurement is about the whole function, so its finding spans the body; one about the
+        /// signature alone, such as its parameter count, points at the declaration line only.
+        var spansBody = true
     }
 
     static let metricRules: [MetricRule] = [
         MetricRule(
             ruleID: "long-parameter-list", parameter: "maxParameters", defaultLimit: 5,
-            value: { $0.parameterCount }, describe: { "\($0) parameters" }
+            value: { $0.parameterCount }, describe: { "\($0) parameters" }, spansBody: false
         ),
         MetricRule(
             ruleID: "boolean-parameter", parameter: "maxBooleanParameters", defaultLimit: 0,
-            value: { $0.booleanParameterCount }, describe: { "\($0) boolean flag parameter(s)" }
+            value: { $0.booleanParameterCount }, describe: { "\($0) boolean flag parameter(s)" }, spansBody: false
         ),
         MetricRule(
             ruleID: "type-check-chain", parameter: "maxTypeChecks", defaultLimit: 2,
@@ -202,6 +205,7 @@ public enum DeclarationFindings {
             let measured = rule.describe(rule.value(metrics))
             let message = "Function \"\(function.name)\" has \(measured), over the \(limit) limit."
             return finding(rule.ruleID, function.startLine, message, settings.severity, file)
+                .spanning(to: rule.spansBody ? function.endLine : nil)
         }
     }
 
@@ -404,6 +408,7 @@ public enum DeclarationFindings {
         guard count > maxLines else { return nil }
         let message = "Function \"\(function.name)\" has \(count) logical lines, over the \(maxLines)-line limit."
         return finding(LongFunctionRule.ruleID, function.startLine, message, severity, file)
+            .spanning(to: function.endLine)
     }
 
     /// Measures every collected function the way `long-function` and `cyclomatic-complexity` do.
@@ -440,6 +445,7 @@ public enum DeclarationFindings {
         guard complexity > max else { return nil }
         let message = "Function \"\(function.name)\" has complexity \(complexity), over the \(max) limit."
         return finding(CyclomaticComplexityRule.ruleID, function.startLine, message, severity, file)
+            .spanning(to: function.endLine)
     }
 
     /// Builds a finding for one switch/match statement.
@@ -470,7 +476,7 @@ public enum DeclarationFindings {
     ) -> Finding? {
         guard type.memberCount > thresholds.maxMembers, importCount > thresholds.maxImports else { return nil }
         let message = "Type \"\(type.name)\" has \(type.memberCount) members in a file with \(importCount) imports."
-        return finding(godClassRuleID, type.startLine, message, thresholds.severity, file)
+        return finding(godClassRuleID, type.startLine, message, thresholds.severity, file).spanning(to: type.endLine)
     }
 
     /// Flags every collected type whose name doesn't match the language's type-naming pattern.

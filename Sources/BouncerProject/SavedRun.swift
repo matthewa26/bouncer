@@ -37,6 +37,8 @@ public struct SavedRun: Sendable, Equatable {
         public let severity: Severity
         /// The 1-indexed line.
         public let line: Int
+        /// The 1-indexed last line of the code it's about, when it spans several.
+        public let endLine: Int?
         /// The message.
         public let message: String
 
@@ -45,6 +47,7 @@ public struct SavedRun: Sendable, Equatable {
         /// - Parameter finding: The finding.
         public init(_ finding: Finding) {
             (ruleID, severity, line, message) = (finding.ruleID, finding.severity, finding.line, finding.message)
+            endLine = finding.endLine
         }
 
         /// Creates a saved finding from its parts.
@@ -53,9 +56,11 @@ public struct SavedRun: Sendable, Equatable {
         ///   - ruleID: The rule's ID.
         ///   - severity: The severity.
         ///   - line: The line.
+        ///   - endLine: The last line of the code it's about, if it spans several.
         ///   - message: The message.
-        public init(ruleID: String, severity: Severity, line: Int, message: String) {
+        public init(ruleID: String, severity: Severity, line: Int, endLine: Int? = nil, message: String) {
             (self.ruleID, self.severity, self.line, self.message) = (ruleID, severity, line, message)
+            self.endLine = endLine
         }
 
         /// Turns the saved finding back into a finding in a file.
@@ -64,6 +69,7 @@ public struct SavedRun: Sendable, Equatable {
         /// - Returns: The finding.
         public func finding(in file: URL) -> Finding {
             Finding(ruleID: ruleID, severity: severity, filePath: file, line: line, message: message)
+                .spanning(to: endLine)
         }
     }
 

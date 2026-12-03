@@ -21,6 +21,10 @@ let package = Package(
         .package(
             url: "https://github.com/tree-sitter/tree-sitter-cpp", revision: "c009222808634c1014f82438d4883753516a2c24"
         ),
+        // SQL's generated parser is only published on its gh-pages branch, so it's pinned to a commit there.
+        .package(
+            url: "https://github.com/DerekStride/tree-sitter-sql", revision: "2d088525f3f986108d969dab526a0d7129281e24"
+        ),
         // The Groovy grammar has no releases, so it's pinned to a commit.
         .package(
             url: "https://github.com/murtaza64/tree-sitter-groovy", revision: "2a6ddd558b6aa39c5b77d8db9fe9baf817486b2c"
@@ -71,6 +75,11 @@ let package = Package(
             cSettings: [.headerSearchPath("src")]
         ),
         .target(
+            name: "CTreeSitterPowerShell",
+            exclude: ["LICENSE", "NOTICE.md"],
+            cSettings: [.headerSearchPath("src")]
+        ),
+        .target(
             name: "CTreeSitterJava",
             exclude: ["LICENSE", "NOTICE.md"],
             cSettings: [.headerSearchPath("src")]
@@ -93,12 +102,14 @@ let package = Package(
                 "CTreeSitterRust",
                 "CTreeSitterPHP",
                 "CTreeSitterJava",
+                "CTreeSitterPowerShell",
                 .product(name: "SwiftTreeSitter", package: "swift-tree-sitter"),
                 .product(name: "TreeSitterGo", package: "tree-sitter-go"),
                 .product(name: "TreeSitterGroovy", package: "tree-sitter-groovy"),
                 .product(name: "TreeSitterC", package: "tree-sitter-c"),
                 .product(name: "TreeSitterCPP", package: "tree-sitter-cpp"),
-                .product(name: "TreeSitterBash", package: "tree-sitter-bash")
+                .product(name: "TreeSitterBash", package: "tree-sitter-bash"),
+                .product(name: "TreeSitterSql", package: "tree-sitter-sql")
             ]
         ),
         .target(name: "BouncerCoverage", dependencies: ["BouncerCore"]),

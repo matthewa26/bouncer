@@ -1,5 +1,5 @@
 {
-  "originHash" : "656c6d8018ab56b0b85fadbfffb4f4df250af3be065d3e5a1317f74c94babeb9",
+  "originHash" : "acebbded63202880e26f608912fa8f55eda7fbad93f4eba3302c965dba321ce9",
   "pins" : [
     {
       "identity" : "aexml",
@@ -123,6 +123,14 @@
       "location" : "https://github.com/murtaza64/tree-sitter-groovy",
       "state" : {
         "revision" : "2a6ddd558b6aa39c5b77d8db9fe9baf817486b2c"
+      }
+    },
+    {
+      "identity" : "tree-sitter-sql",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/DerekStride/tree-sitter-sql",
+      "state" : {
+        "revision" : "2d088525f3f986108d969dab526a0d7129281e24"
       }
     },
     {

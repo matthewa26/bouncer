@@ -163,6 +163,7 @@ The **Scope** column says what analysis a check needs:
 | ✅ | Cyclic dependencies between files, modules, and targets (`import-cycle`) | X | 1.0.0 |
 | ✅ | Layering rules declared as ordered path globs (`layer-violation`) | X | 1.0.0 |
 | ✅ | Forbidden imports per path (custom allow/deny list) (`forbidden-import`) | F | 1.0.0 |
+| ✅ | Banned function calls with a configured replacement, in any language (`banned-function`, opt-in; `functions`, `languages`) | F | 1.5.0 |
 | ✅ | Hub modules (`hub-module`) | X | 1.0.0 |
 | ✅ | Unused dependencies in the package manifest (`unused-dependency`: SwiftPM, package.json, go.mod; not Python) | X | 1.0.0 |
 | ✅ | Public API surface growth (new public symbols in a diff) (opt-in `public-api-growth`, in `check`) | X + git | 1.0.0 |

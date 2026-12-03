@@ -362,6 +362,23 @@ import { fetchOrders } from "../api/orders";
 const orders = await fetchOrders();
 ```
 
+### `banned-function`
+
+```c before
+// With "functions": { "alloc_raw": "use pool_alloc" }
+struct order *order_new(void)
+{
+  return alloc_raw(sizeof(struct order));
+}
+```
+
+```c after
+struct order *order_new(void)
+{
+  return pool_alloc(sizeof(struct order));
+}
+```
+
 ### `path-traversal`
 
 ```typescript before

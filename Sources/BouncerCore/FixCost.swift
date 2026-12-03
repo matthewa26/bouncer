@@ -37,7 +37,8 @@ public enum FixCost: String, CaseIterable, Sendable, Codable {
     /// The rule IDs at each cost, sorted within each.
     static let table: [(cost: FixCost, rules: [String])] = [
         (.mechanical, [
-            "abbreviation", "boolean-name-prefix", "c-command-injection", "c-debug-print", "c-format-string",
+            "abbreviation", "banned-function", "boolean-name-prefix", "c-command-injection", "c-debug-print",
+            "c-format-string",
             "c-gets-usage", "c-unsafe-string-function",
             "commented-out-code", "commit-blank-line", "commit-body-wrap", "commit-email", "commit-imperative-mood",
             "commit-subject-format", "commit-subject-length", "commit-subject-period", "commit-trailers",

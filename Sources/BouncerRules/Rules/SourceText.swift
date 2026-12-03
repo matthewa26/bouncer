@@ -169,7 +169,7 @@ enum SourceText {
     }
 
     private static let otherProgramExtensions: Set = [
-        "rs", "cs", "kt", "kts", "scala", "dart", "groovy", "gradle", "m", "mm", "rb", "lua", "pl", "pm", "r",
+        "rs", "cs", "kt", "kts", "scala", "dart", "m", "mm", "rb", "lua", "pl", "pm", "r",
         "ex", "exs", "erl", "hs", "clj", "fs", "fsx", "vb", "zig", "nim", "cr", "jl", "ml"
     ]
 

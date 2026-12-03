@@ -99,7 +99,7 @@ extension AnalysisEvent {
         emit(.fileStarted(url))
         let start = ContinuousClock.now
         let (value, findings) = try body()
-        let language = Language.from(fileExtension: url.pathExtension)
+        let language = Language.from(file: url)
         emit(.fileFinished(url, language: language, findingCount: findings, duration: ContinuousClock.now - start))
         return value
     }

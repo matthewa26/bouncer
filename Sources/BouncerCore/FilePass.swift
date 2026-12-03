@@ -173,7 +173,7 @@ struct FilePass: Sendable {
     /// - Throws: If the file can't be read.
     func loadSourceFile(_ url: URL) throws -> SourceFile {
         let contents = try contentsProvider.contents(of: url)
-        let language = Language.from(fileExtension: url.pathExtension, contents: contents)
+        let language = Language.from(file: url, contents: contents)
         return SourceFile(path: url, language: language, contents: contents)
     }
 

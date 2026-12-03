@@ -28,4 +28,13 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(Language.from(fileExtension: "c", contents: "#import <x.h>\n"), .c)
         XCTAssertEqual(Language.from(fileExtension: "swift", contents: "@interface\n"), .swift)
     }
+
+    func testGroovyCoversGradleScriptsAndJenkinsPipelines() {
+        for fileExtension in ["groovy", "gradle", "GVY", "gy", "gsh"] {
+            XCTAssertEqual(Language.from(fileExtension: fileExtension), .groovy, fileExtension)
+        }
+        XCTAssertEqual(Language.from(file: URL(fileURLWithPath: "/repo/ci/Jenkinsfile")), .groovy)
+        XCTAssertEqual(Language.from(file: URL(fileURLWithPath: "/repo/Jenkinsfile"), contents: "pipeline {}\n"), .groovy)
+        XCTAssertEqual(Language.from(file: URL(fileURLWithPath: "/repo/Makefile")), .other(""))
+    }
 }

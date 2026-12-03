@@ -1,6 +1,8 @@
+import Foundation
+
 /// A source language Bouncer can analyze.
 ///
-/// Swift, Python, Go, TypeScript, JavaScript, Objective-C, Rust, and PHP are analyzed through
+/// Swift, Python, Go, TypeScript, JavaScript, Objective-C, Rust, PHP, and Groovy are analyzed through
 /// a real syntax tree. Every other case is analyzed heuristically, and `.other` exists
 /// so a file in an unrecognized language is still given a best-effort pass
 /// instead of being skipped outright.
@@ -23,6 +25,9 @@ public enum Language: Hashable, Sendable {
     case rust
     /// PHP, including PHP mixed with HTML (`.php`, `.phtml`).
     case php
+    /// Groovy, including Gradle build scripts and Jenkins pipelines (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`,
+    /// and files named `Jenkinsfile`).
+    case groovy
     case other(String)
 }
 
@@ -35,8 +40,12 @@ extension Language {
         "js": .javascript, "jsx": .javascript, "mjs": .javascript, "cjs": .javascript,
         "cpp": .cpp, "cc": .cpp, "cxx": .cpp, "hpp": .cpp, "hh": .cpp,
         "java": .java, "go": .go, "sql": .sql, "c": .c, "h": .c, "m": .objc, "mm": .objc,
-        "rs": .rust, "php": .php, "phtml": .php
+        "rs": .rust, "php": .php, "phtml": .php,
+        "groovy": .groovy, "gradle": .groovy, "gvy": .groovy, "gy": .groovy, "gsh": .groovy
     ]
+
+    /// Files with no telling extension that are written in a language, by name: a Jenkins pipeline is Groovy.
+    private static let byFileName: [String: Language] = ["jenkinsfile": .groovy]
 
     /// Line openings that only Objective-C uses, which make a `.h` header Objective-C rather than C.
     private static let objcHeaderMarkers = [
@@ -49,6 +58,24 @@ extension Language {
     /// - Returns: The matching `Language`, or `.other` with the extension preserved.
     public static func from(fileExtension: String) -> Language {
         byExtension[fileExtension.lowercased()] ?? .other(fileExtension)
+    }
+
+    /// Maps a file to its language by its name or extension, without reading it.
+    ///
+    /// - Parameter url: The file.
+    /// - Returns: The file's language, as `from(fileExtension:)` maps its extension when its name isn't known.
+    public static func from(file url: URL) -> Language {
+        byFileName[url.lastPathComponent.lowercased()] ?? from(fileExtension: url.pathExtension)
+    }
+
+    /// Maps a file to its language by its name or extension, reading its contents where the extension is ambiguous.
+    ///
+    /// - Parameters:
+    ///   - url: The file.
+    ///   - contents: The file's text.
+    /// - Returns: The file's language, as `from(fileExtension:contents:)` maps it when its name isn't known.
+    public static func from(file url: URL, contents: String) -> Language {
+        byFileName[url.lastPathComponent.lowercased()] ?? from(fileExtension: url.pathExtension, contents: contents)
     }
 
     /// Maps a file to its language by extension, reading its contents where the extension is ambiguous.

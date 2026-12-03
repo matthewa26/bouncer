@@ -11,12 +11,11 @@ worth fixing.
 Swift, TypeScript (`.ts`, `.mts`, `.cts`, and `.tsx` via the TSX grammar), JavaScript
 (`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, and `Jenkinsfile`s),
 Java, bash (`.sh`, `.bash`, and scripts with no extension whose `#!` line runs `sh`, `bash`, `dash`,
-or `ksh`), zsh (`.zsh`, or a `zsh` `#!` line), PowerShell (`.ps1` scripts, `.psm1` modules, and `.psd1` manifests), Objective-C (`.m`, `.mm`, and Objective-C `.h` headers), C (`.c` and C `.h` headers), and C++ (`.cpp`, `.cc`,
+or `ksh`), zsh (`.zsh`, or a `zsh` `#!` line), PowerShell (`.ps1` scripts, `.psm1` modules, and `.psd1` manifests), SQL (`.sql`), Objective-C (`.m`, `.mm`, and Objective-C `.h` headers), C (`.c` and C `.h` headers), and C++ (`.cpp`, `.cc`,
 `.cxx`, `.hpp`, `.hh`, and C++ `.h` headers) get most of these rules computed exactly from a real
 parse tree. In Gradle scripts and Jenkinsfiles, the closures passed to calls are configuration rather than code, so
-`long-closure` skips them, as it skips Spock blocks. Every other supported
-language (SQL, and anything unrecognized) gets the same checks
-computed heuristically instead, from
+`long-closure` skips them, as it skips Spock blocks. A file in any other language, and a file one of those
+grammars mostly can't read, gets the same checks computed heuristically instead, from
 indentation and regular expressions rather than a real grammar. The rule IDs, defaults, and
 config keys are identical either way; only the precision of the check differs. `missing-documentation`'s
 `scope` parameter is the one exception worth calling out: heuristic languages can't reliably
@@ -36,6 +35,14 @@ zsh has no maintained grammar, so it parses with the bash grammar. zsh that is a
 error, as zsh-only syntax such as `${(j:,:)array}`, a glob qualifier like `*.txt(N)`, or `$+commands[git]` causes,
 gets the heuristic checks instead, since the grammar's recovery from one such construct can swallow the rest of the
 file. Its `source` edges still come from the parse tree.
+
+SQL (`.sql`) parses with one grammar for every dialect it reads: PostgreSQL, MySQL and MariaDB, SQLite, and
+plain T-SQL. Before parsing, psql meta-commands (`\i`, `\set`), SQLite dot-commands (`.read`), MySQL `DELIMITER`
+lines, T-SQL's `GO`, dbt's Jinja tags, and PostgreSQL's anonymous `DO $$ … $$` blocks are read as comments, `;`, or
+blanks, so the statements around them parse. When more than half of a file's statements still fail to parse
+(routine and trigger definitions aside), as in T-SQL procedure scripts split by `GO`, MySQL procedures behind
+`DELIMITER //`, BigQuery, or SQLite triggers with `BEGIN … END` bodies, the file gets the heuristic checks instead,
+though its `\i` and `.read` edges still come from the file.
 
 ## Code smells
 
@@ -428,8 +435,11 @@ mistake in that language, layered on top of the shared rules above:
 | Go | `go-debug-print` | A `fmt.Print`/`Println`/`Printf` statement |
 | Go | `go-shell-injection` | `exec.Command("sh", "-c", …)` (OWASP A05:2025) |
 | Go | `skipped-test` | `t.Skip`/`t.Skipf`/`t.SkipNow` |
-| SQL | `sql-select-star` | `SELECT *` instead of named columns |
-| SQL | `sql-missing-where` | `UPDATE`/`DELETE` with no `WHERE` clause (OWASP A05:2025) |
+| SQL | `sql-select-star` | `SELECT *` instead of named columns, in a query, a view, or a routine body, written on one line or several; `t.*`, `COUNT(*)`, and `EXISTS (SELECT * …)` aren't flagged |
+| SQL | `sql-missing-where` | `UPDATE`/`DELETE` with no `WHERE` clause, read whole across lines and comments, behind a `WITH`, and with `UPDATE … FROM … WHERE` or `WHERE CURRENT OF` counted as filtered (OWASP A05:2025) |
+| SQL | `sql-broad-grant` | `GRANT ALL [PRIVILEGES]`, or a `GRANT` to `PUBLIC` (OWASP A01:2025) |
+| SQL | `sql-string-building` | Dynamic SQL run from a string built by concatenation: PL/pgSQL `EXECUTE 'DELETE FROM ' \|\| t`, a `format('%s')` query, T-SQL `EXEC(@sql)` or `sp_executesql @sql` after `SET @sql = '…' + @x`, MySQL `PREPARE … FROM` a `CONCAT(…)` |
+| SQL | `sql-nested-subquery` | A subquery nested more than `max` (3) levels deep; off unless configured |
 | Swift | `swift-shell-injection` | A `Process` running a shell with `-c` and an interpolated command string (OWASP A05:2025) |
 | TypeScript/JavaScript | `insecure-random` | `Math.random()` feeding a token, ID, secret, password, nonce, salt, or session value (OWASP A04:2025) |
 | Python | `insecure-random` | The `random` module feeding a token, ID, secret, or password (OWASP A04:2025) |
@@ -667,6 +677,23 @@ script block's, or class's body) fails to parse, the file gets the heuristic che
 and `Import-Module` of a literal or `$PSScriptRoot`-relative path are import edges, resolved from the script's folder
 and then the repository root, a module folder to its own `.psm1` or `.psd1`; `duplicate-code` reads `#` and `<# #>`
 comments, backtick escapes, and `@"…"@` and `@'…'@` here-strings.
+
+
+SQL's functions are its routines: `CREATE [OR REPLACE] FUNCTION` and `CREATE PROCEDURE`, named by the last part of
+their name (`dbo.archive` is `archive`), with their declared arguments as parameters. A trigger isn't one, since
+the grammar reads no body for it, and a table isn't a class. Branches are each `CASE` arm's `WHEN` and each `AND`
+and `OR`, though not `BETWEEN … AND`. The grammar reads SQL, not the procedural code routine bodies are often
+written in, so a PL/pgSQL, MySQL, or T-SQL body it can't read has its branches counted from its text instead: `IF`,
+`ELSIF`, `WHEN`, `WHILE`, `REPEAT`, `FOR … IN`, `AND`, and `OR`, outside comments and strings. A body written as a
+`'…'` string is measured for size, but its branches aren't counted. A `--` or `/* */` comment on the line just above
+a `CREATE` documents it, any routine name passes `naming-convention`, and numbers are data, so `magic-number` doesn't
+run. `sql-missing-where` and `sql-select-star` read the parse tree, and their text patterns still run on the lines
+of any statement the grammar couldn't read. `sql-string-building` follows a variable holding the query to what's
+assigned to it in the same routine; values passed with `USING` or `sp_executesql` parameters, and names quoted with
+`quote_ident`, `format('%I')`, or `QUOTENAME`, are safe. psql's `\i`, `\include`, `\ir`, and `\include_relative`, and
+SQLite's `.read`, of a literal path are import edges, resolved from the script's folder and then the repository
+root, so `import-cycle` and `high-fan-out` cover SQL scripts, and `duplicate-code` reads SQL's `''` escapes,
+`"quoted"` and `` `quoted` `` names, `$tag$ … $tag$` strings, and keywords in any case.
 
 ## C style
 
@@ -1207,7 +1234,9 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `single-implementation-interface` | An interface with one implementation and no test fake adds a layer readers must jump through, and a second place to edit for every change, without providing any flexibility yet. |
 | `single-override-subclass` | A subclass that only overrides one method uses inheritance where a parameter or closure would do, tying it to every detail of its parent class. |
 | `skipped-test` | A skipped test silently stops protecting its feature, and skips tend to stay forever; a focused `.only` or `fit` is worse, skipping every other test while CI stays green. |
+| `sql-broad-grant` | Granting every privilege, or granting to every role, hands accounts far more than they need, so one leaked password or injected query can read, change, or drop data well beyond its job. |
 | `sql-missing-where` | An `UPDATE` or `DELETE` without a `WHERE` changes or removes every row in the table; that's almost never intended, and once it runs against production only a backup can undo it. |
+| `sql-nested-subquery` | Subqueries nested several levels deep have to be read inside out, which hides what the query returns and makes a wrong join or filter easy to miss; named steps read top to bottom. |
 | `sql-select-star` | `SELECT *` fetches columns you don't need and silently changes what code receives when columns are added, removed or reordered, breaking callers that rely on position or shape. |
 | `sql-string-building` | Gluing values into SQL text lets an attacker who controls the input run their own SQL, reading or deleting data; parameterized queries keep the data apart from the command. |
 | `ssrf` | Letting request input choose where the server sends a request means an attacker can make your server call internal services or cloud metadata endpoints that only it can reach. |

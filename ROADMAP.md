@@ -17,7 +17,7 @@ The **Scope** column says what analysis a check needs:
 
 **Defaults (warnings):** file ≤ 500 lines, function ≤ 40 lines, nesting ≤ 16 by indentation, line ≤ 120 chars, ≤ 5 TODO markers per 100 lines, no repeated 6-line block, complexity ≤ 10, ≤ 15 imports, ≤ 6 switch branches, god-class at ≤ 20 members and ≤ 10 imports, coverage ≥ 80% (taken from the README example). On Swift, TypeScript and JavaScript also: ≤ 5 parameters, no boolean flag parameters, ≤ 4 returns, cognitive complexity ≤ 15, control-flow nesting ≤ 4, LCOM4 ≤ 2.
 
-**Language support:** TypeScript (primary, including TSX), JavaScript (including JSX) and Swift get every check marked ✅ below unless a row says otherwise. Objective-C, Rust, PHP, Groovy, Java, C, C++, bash, zsh, PowerShell, Python and Go are parsed too and get the same function-shape, cohesion, and single-location rules wherever the language has the construct (Go has no classes, ternaries, or `catch`). Everything else is heuristic.
+**Language support:** TypeScript (primary, including TSX), JavaScript (including JSX) and Swift get every check marked ✅ below unless a row says otherwise. Objective-C, Rust, PHP, Groovy, Java, C, C++, bash, zsh, PowerShell, SQL, Python and Go are parsed too and get the same function-shape, cohesion, and single-location rules wherever the language has the construct (Go has no classes, ternaries, or `catch`). Everything else is heuristic.
 
 ### 0.1 TypeScript type safety
 
@@ -69,6 +69,7 @@ The **Scope** column says what analysis a check needs:
 | ✅ | `else` after `return`/`throw` (`else-after-return`) | F | | 1.0.0 |
 | ✅ | Too many `break`/`continue` in a loop (`too-many-loop-jumps`) | F | Default 3 | 1.0.0 |
 | ✅ | Recursion without an obvious base case (`recursion-without-base-case`) | T | Direct self-calls only | 1.0.0 |
+| ✅ | SQL subqueries nested too deep (`sql-nested-subquery`, opt-in) | F | Default 3; name inner queries with `WITH` | 1.5.0 |
 
 ## 3. Classic code smells (Fowler, *Refactoring*)
 
@@ -242,6 +243,7 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | Open redirect: user input in a redirect target (`open-redirect`) | T | 1.2.0 |
 | ✅ | CORS allowing any origin with credentials (`cors-credentials-any-origin`) | F | 1.2.0 |
 | ✅ | PHP `include`/`require` of a variable path (`path-traversal`) | F | 1.3.0 |
+| ✅ | SQL `GRANT ALL [PRIVILEGES]` or `GRANT … TO PUBLIC` (`sql-broad-grant`) | F | 1.5.0 |
 
 ### A02 Security Misconfiguration
 
@@ -300,6 +302,7 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | PHP SQL interpolated or concatenated into a query, or built from `$_GET`/`$_POST`/`$_REQUEST` (`sql-string-building`) | F | 1.3.0 |
 | ✅ | PHP `exec`/`shell_exec`/`system`/`passthru`/`proc_open`/`popen` or backticks with a variable (`php-shell-injection`) | F | 1.3.0 |
 | ✅ | PHP `eval`/`create_function` (`php-eval`) | F | 1.3.0 |
+| ✅ | SQL dynamic SQL built by concatenation inside a routine (`EXECUTE '…' \|\| x`, `EXEC(@sql)`, `PREPARE … FROM`), and `UPDATE`/`DELETE` without `WHERE` read from the parse tree (`sql-string-building`, `sql-missing-where`) | F | 1.5.0 |
 | ✅ | Groovy `Eval`, `GroovyShell`, or `GroovyClassLoader.parseClass` on a non-literal (`groovy-eval`) | F | 1.5.0 |
 | ✅ | Groovy `.execute()` on a command built from variables (`groovy-command-execution`) | F | 1.5.0 |
 | ✅ | Jenkins `sh`/`bat`/`powershell` steps that interpolate `params.*` or a `withCredentials` secret into a double-quoted script (`jenkins-sh-interpolation`) | F | 1.5.0 |
@@ -495,7 +498,7 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | C and C++, with #include edges | tree-sitter | 1.5.0 |
 | ✅ | bash and zsh (zsh through the bash grammar, with a heuristic fallback), with source edges | tree-sitter | 1.5.0 |
 | ✅ | PowerShell (`.ps1`, `.psm1`, `.psd1`, with a heuristic fallback for files that mostly fail to parse), with dot-source and `Import-Module` edges | tree-sitter | 1.5.0 |
-| ⬜ | SQL | tree-sitter | planned 1.5.0 |
+| ✅ | SQL (PostgreSQL, MySQL, SQLite, and plain T-SQL, with a heuristic fallback for dialect scripts the grammar can't read), with psql `\i`/`\ir` and SQLite `.read` edges | tree-sitter | 1.5.0 |
 
 ## Notes on the current implementation
 

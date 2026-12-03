@@ -2655,6 +2655,37 @@ DELETE FROM sessions;
 DELETE FROM sessions WHERE expires_at < NOW();
 ```
 
+### `sql-broad-grant`
+
+```sql before
+GRANT ALL PRIVILEGES ON orders TO reporting;
+```
+
+```sql after
+GRANT SELECT ON orders TO reporting;
+```
+
+### `sql-nested-subquery`
+
+```sql before
+SELECT name FROM customers WHERE id IN (
+  SELECT customer_id FROM orders WHERE id IN (
+    SELECT order_id FROM items WHERE product_id IN (
+      SELECT id FROM products WHERE id IN (SELECT product_id FROM recalls)
+    )
+  )
+);
+```
+
+```sql after
+WITH recalled_orders AS (
+  SELECT i.order_id FROM items i JOIN recalls r ON r.product_id = i.product_id
+)
+SELECT c.name FROM customers c
+JOIN orders o ON o.customer_id = c.id
+WHERE o.id IN (SELECT order_id FROM recalled_orders);
+```
+
 ### `swift-shell-injection`
 
 ```swift before

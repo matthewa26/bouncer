@@ -6,8 +6,7 @@ A configurable, multi-language coding-standards and code-smell checker.
 
 Bouncer works on codebases in any language. It analyzes Swift with a real syntax tree (via SwiftSyntax) and
 TypeScript (including TSX), JavaScript (including JSX), Objective-C, Rust, PHP, Groovy, Java, C, C++, bash, zsh,
-PowerShell, Python, and Go with real parse trees (via tree-sitter). SQL gets dedicated heuristics, and anything
-unrecognized
+PowerShell, SQL, Python, and Go with real parse trees (via tree-sitter), and anything unrecognized
 still gets a best-effort pass rather than being skipped outright. All of it runs
 through the same dependency-injected rule engine, whether you're calling it from a Husky
 pre-commit hook, running an ad-hoc audit of an unfamiliar codebase, or having a coding agent

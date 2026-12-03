@@ -60,7 +60,7 @@ struct CloneSyntax { // bouncer:disable-line too-many-fields -- one syntax per t
         .swift: swift, .typescript: cFamily, .javascript: cFamily, .go: cFamily, .objc: cFamily, .python: python,
         .rust: rust, .php: php, .groovy: groovy, .c: cAndCPlusPlus, .cpp: cAndCPlusPlus, .bash: shell, .zsh: shell,
         .java: CloneSyntax(lineComment: slashes, blockComment: block, quotes: groovy.quotes, tripleQuotes: true),
-        .powershell: powershell
+        .powershell: powershell, .sql: sql
     ]
 
     /// Looks up a language's syntax.
@@ -86,6 +86,9 @@ enum CloneDialect {
     /// PowerShell: `#` opens a comment only at the start of a word, `"…"` escapes with a backtick and `'…'` with
     /// nothing, strings may span lines, and `@"…"@` and `@'…'@` are here-strings.
     case powershell
+    /// SQL: `'…'` strings double a quote to escape it and take no backslash escapes, strings span lines, `"…"` and
+    /// `` `…` `` quote names, `$tag$ … $tag$` is a dollar-quoted string, and keywords are case-insensitive.
+    case sql
 }
 
 extension CloneSyntax {
@@ -170,6 +173,7 @@ struct CloneTokenizer {
     ///
     /// - Parameter byte: The current byte.
     private mutating func readToken(startingWith byte: UInt8) {
+        if readDollarQuote() { return }
         if Self.isWordByte(byte) {
             readWord(startingWith: byte)
         } else if !skipComment() && !readString() {
@@ -194,7 +198,7 @@ struct CloneTokenizer {
         if !isNumber, readRawString(prefixedFrom: start) { return }
         let hash = StableHash.value(bytes[start..<index])
         if isNumber { return emitLiteral(hash) }
-        if Self.keywords.contains(hash) { return emit(hash) }
+        if let keyword = keyword(start..<index, hash: hash) { return emit(keyword) }
         tokens.append(CloneToken(hash: Self.identifierHash, line: line, name: hash))
     }
 
@@ -225,6 +229,7 @@ struct CloneTokenizer {
     private mutating func readString() -> Bool {
         let quote = bytes[index], start = index, startLine = line
         guard syntax.quotes.contains(quote) else { return false }
+        if readQuotedName(quote) { return true }
         let triple = [quote, quote, quote]
         let isTriple = syntax.tripleQuotes && matches(triple, at: index)
         advance(to: isTriple ? end(of: triple, from: index + 3) : closingQuote(quote))
@@ -233,13 +238,14 @@ struct CloneTokenizer {
     }
 
     /// Finds the end of a single-line string; an unterminated one ends at the line break, except in a shell, where
-    /// strings span lines and a plain `'…'` takes no escapes.
+    /// strings span lines and a plain `'…'` takes no escapes, and in SQL, where strings span lines and a doubled
+    /// quote (`''`) is part of the string.
     ///
     /// - Parameter quote: The opening quote.
     /// - Returns: The index just past the closing quote.
     private func closingQuote(_ quote: UInt8) -> Int {
         var cursor = index + 1
-        while cursor < bytes.count, bytes[cursor] != quote {
+        while cursor < bytes.count, !isClosingQuote(at: cursor, quote) {
             if endsAtLineBreak(cursor, quote: quote) { return cursor }
             cursor = stringPosition(after: cursor, in: quote)
         }
@@ -447,18 +453,22 @@ extension CloneTokenizer {
         return !syntax.dialect.isCommandLine || index == 0 || Self.wordStarts.contains(bytes[index - 1])
     }
 
-    /// Reports whether a line break ends an unterminated string: one that isn't a backtick string, outside a shell,
-    /// where strings span lines.
+    /// Reports whether a line break ends an unterminated string: one that isn't a backtick string, outside a shell
+    /// or SQL, where strings span lines.
     ///
     /// - Parameters:
     ///   - cursor: A position inside the string.
     ///   - quote: The string's opening quote.
     /// - Returns: Whether the string ends here.
     private func endsAtLineBreak(_ cursor: Int, quote: UInt8) -> Bool {
-        bytes[cursor] == Byte.newline && quote != Byte.backtick && !syntax.dialect.isCommandLine
+        bytes[cursor] == Byte.newline && quote != Byte.backtick && !Self.multilineDialects.contains(syntax.dialect)
     }
 
-    /// Steps past one piece of a string's contents, where a shell's `'…'` takes no escapes (`$'…'` does).
+    /// The dialects whose strings span lines.
+    private static let multilineDialects: Set<CloneDialect> = [.shell, .powershell, .sql]
+
+    /// Steps past one piece of a string's contents, where a shell's `'…'` takes no escapes (`$'…'` does), nor does
+    /// any SQL string.
     ///
     /// - Parameters:
     ///   - cursor: The piece's position.
@@ -466,6 +476,7 @@ extension CloneTokenizer {
     /// - Returns: The position just past the piece.
     private func stringPosition(after cursor: Int, in quote: UInt8) -> Int {
         if syntax.dialect == .powershell { return powershellStringPosition(after: cursor, in: quote) }
+        guard syntax.dialect != .sql else { return sqlStringPosition(after: cursor, in: quote) }
         let isRaw = syntax.dialect == .shell && quote == Byte.apostrophe
             && (index == 0 || bytes[index - 1] != Byte.dollar)
         return isRaw ? cursor + 1 : position(after: cursor, in: quote)
@@ -591,6 +602,154 @@ extension CloneTokenizer {
         let rest = bytes[position...].prefix { $0 != Byte.newline }
         return rest.allSatisfy { $0 == Byte.space || $0 == Byte.tab || $0 == Byte.carriageReturn }
     }
+}
+
+/// SQL's dollar-quoted strings, quoted names, doubled quotes, and case-insensitive keywords.
+extension CloneTokenizer {
+    /// The quotes that wrap a name rather than a string in SQL: standard `"…"` and MySQL's `` `…` ``.
+    private static let nameQuotes: Set = [Byte.quote, Byte.backtick]
+
+    /// Reads a word as a keyword: a SQL keyword in any case, in SQL, or any language's keyword as written.
+    ///
+    /// - Parameters:
+    ///   - range: The word's bytes.
+    ///   - hash: The word's hash, as written.
+    /// - Returns: The keyword's hash, or `nil` for an identifier.
+    private func keyword(_ range: Range<Int>, hash: UInt64) -> UInt64? {
+        let sql = syntax.dialect == .sql ? SQLCloneSyntax.keyword(bytes[range]) : nil
+        return sql ?? (Self.keywords.contains(hash) ? hash : nil)
+    }
+
+    /// Reads a `$$ … $$` or `$tag$ … $tag$` string at the current position, in SQL.
+    ///
+    /// - Returns: Whether there was one.
+    private mutating func readDollarQuote() -> Bool {
+        guard syntax.dialect == .sql, let tagEnd = SQLCloneSyntax.dollarTagEnd(in: bytes, at: index) else {
+            return false
+        }
+        let tag = Array(bytes[index...tagEnd]), start = index, startLine = line
+        advance(to: end(of: tag, from: tagEnd + 1))
+        emitLiteral(StableHash.value(bytes[start..<index]), line: startLine)
+        return true
+    }
+
+    /// Reads a SQL `"…"` or `` `…` `` name as an identifier, in SQL.
+    ///
+    /// - Parameter quote: The opening quote.
+    /// - Returns: Whether there was one.
+    private mutating func readQuotedName(_ quote: UInt8) -> Bool {
+        guard syntax.dialect == .sql, Self.nameQuotes.contains(quote) else { return false }
+        let start = index, startLine = line
+        advance(to: closingQuote(quote))
+        let name = StableHash.value(bytes[start..<index])
+        tokens.append(CloneToken(hash: Self.identifierHash, line: startLine, name: name))
+        return true
+    }
+
+    /// Reports whether a quote inside a SQL string is doubled, which makes it part of the string.
+    ///
+    /// - Parameters:
+    ///   - cursor: A position inside the string.
+    ///   - quote: The string's opening quote.
+    /// - Returns: Whether the quote there and the one after it are an escaped quote.
+    private func isDoubledQuote(at cursor: Int, _ quote: UInt8) -> Bool {
+        syntax.dialect == .sql && SQLCloneSyntax.isDoubled(quote, in: bytes, at: cursor)
+    }
+
+    /// Reports whether a quote closes the string it's in: it's the opening quote, and in SQL not doubled.
+    ///
+    /// - Parameters:
+    ///   - cursor: A position inside the string.
+    ///   - quote: The string's opening quote.
+    /// - Returns: Whether the string ends there.
+    private func isClosingQuote(at cursor: Int, _ quote: UInt8) -> Bool {
+        bytes[cursor] == quote && !isDoubledQuote(at: cursor, quote)
+    }
+
+    /// Steps past one piece of a SQL string's contents, which takes no backslash escapes: a character, or a doubled
+    /// quote.
+    ///
+    /// - Parameters:
+    ///   - cursor: The piece's position.
+    ///   - quote: The string's opening quote.
+    /// - Returns: The position just past the piece.
+    private func sqlStringPosition(after cursor: Int, in quote: UInt8) -> Int {
+        cursor + (isDoubledQuote(at: cursor, quote) ? 2 : 1)
+    }
+}
+
+/// The SQL lexing the clone tokenizer needs that doesn't touch its state.
+enum SQLCloneSyntax {
+    /// Finds the end of a dollar quote's opening tag: `$$`, or `$tag$` with a tag of letters, digits, and `_` that
+    /// doesn't start with a digit, so a positional `$1` isn't one.
+    ///
+    /// - Parameters:
+    ///   - bytes: The file's bytes.
+    ///   - index: The position of a possible opening `$`.
+    /// - Returns: The position of the tag's closing `$`, or `nil` if no dollar quote opens there.
+    static func dollarTagEnd(in bytes: [UInt8], at index: Int) -> Int? {
+        guard bytes[index] == CloneBytes.dollar,
+              let tagEnd = bytes[(index + 1)...].firstIndex(where: { !isTagByte($0) }),
+              bytes[tagEnd] == CloneBytes.dollar else { return nil }
+        return index + 1 == tagEnd || !CloneBytes.digits.contains(bytes[index + 1]) ? tagEnd : nil
+    }
+
+    /// Reports whether a byte may be part of a dollar quote's tag: an ASCII letter, digit, or `_`.
+    ///
+    /// - Parameter byte: The byte.
+    /// - Returns: Whether it's a tag byte.
+    private static func isTagByte(_ byte: UInt8) -> Bool {
+        CloneBytes.digits.contains(byte) || isLetter(byte) || byte == CloneBytes.underscore
+    }
+
+    /// Reports whether a byte is an ASCII letter.
+    ///
+    /// - Parameter byte: The byte.
+    /// - Returns: Whether it's `a` to `z` or `A` to `Z`.
+    private static func isLetter(_ byte: UInt8) -> Bool {
+        CloneBytes.lowercaseLetters.contains(byte | CloneBytes.caseBit)
+    }
+
+    /// Reads a word as a SQL keyword in any case.
+    ///
+    /// - Parameter word: The word's bytes.
+    /// - Returns: The lowercased keyword's hash, or `nil` for a word that isn't a SQL keyword.
+    static func keyword(_ word: ArraySlice<UInt8>) -> UInt64? {
+        let hash = StableHash.value(word.map { isLetter($0) ? $0 | CloneBytes.caseBit : $0 })
+        return CloneKeywords.sqlKeywords.contains(hash) ? hash : nil
+    }
+
+    /// Reports whether a quote inside a string is doubled, which makes it part of the string.
+    ///
+    /// - Parameters:
+    ///   - quote: The string's opening quote.
+    ///   - bytes: The file's bytes.
+    ///   - cursor: A position inside the string.
+    /// - Returns: Whether the quote there and the one after it are an escaped quote.
+    static func isDoubled(_ quote: UInt8, in bytes: [UInt8], at cursor: Int) -> Bool {
+        bytes[cursor] == quote && bytes[cursor...].dropFirst().first == quote
+    }
+}
+
+extension CloneSyntax {
+    /// SQL: `--` and `/* */` comments, `'…'` strings, `"…"` and `` `…` `` names, and dollar quotes.
+    static let sql = CloneSyntax(
+        lineComment: Array("--".utf8), blockComment: (open: Array("/*".utf8), close: Array("*/".utf8)),
+        quotes: [CloneBytes.quote, CloneBytes.apostrophe, CloneBytes.backtick], tripleQuotes: false, dialect: .sql
+    )
+}
+
+extension CloneKeywords {
+    /// SQL's keywords, lowercased, kept verbatim in any case so a query's structure tells it apart from another's.
+    static let sqlKeywords = Set([
+        "select", "from", "where", "and", "or", "not", "in", "is", "null", "like", "between", "exists", "as", "on",
+        "join", "inner", "left", "right", "full", "outer", "cross", "group", "by", "having", "order", "asc", "desc",
+        "limit", "offset", "union", "all", "distinct", "case", "when", "then", "else", "end", "insert", "into",
+        "values", "update", "set", "delete", "create", "table", "view", "index", "function", "procedure", "trigger",
+        "returns", "return", "begin", "declare", "if", "elsif", "loop", "while", "for", "each", "row", "alter", "drop",
+        "add", "column", "primary", "key", "foreign", "references", "default", "unique", "check", "constraint", "with",
+        "grant", "revoke", "to", "true", "false", "execute", "language", "replace", "cast", "over", "partition"
+    ].map { StableHash.value($0.utf8) })
 }
 
 /// Keywords for every tokenized language, kept verbatim so structure still distinguishes code.

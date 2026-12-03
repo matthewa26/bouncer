@@ -191,8 +191,8 @@ extension TreeSitterSummaryBuilder {
         }
     }
 
-    /// Checks a declaration for the doc comment a language reads by rules of its own: C's, Rust's, Groovydoc, or
-    /// PowerShell's comment-based help.
+    /// Checks a declaration for the documentation convention of a language whose builder extension reads it: C and
+    /// C++, Rust, Groovy and Java, PowerShell's comment-based help, or SQL.
     ///
     /// - Parameter node: The function/method declaration node.
     /// - Returns: Whether it counts as documented.
@@ -202,6 +202,7 @@ extension TreeSitterSummaryBuilder {
         case .rustDoc: hasRustDoc(node)
         case .groovydoc: isGroovyDocumented(node)
         case .commentBasedHelp: hasCommentBasedHelp(node)
+        case .sqlComment: hasSQLComment(node)
         case .docstring, .precedingComment, .jsdoc: false
         }
     }

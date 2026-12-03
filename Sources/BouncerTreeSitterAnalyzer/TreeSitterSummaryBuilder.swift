@@ -179,7 +179,8 @@ final class TreeSitterSummaryBuilder {
         let name = functionName(of: node), start = line(of: node.pointRange.lowerBound)
         return CollectedFunction(
             name: name, startLine: start, endLine: line(of: node.pointRange.upperBound),
-            branchCount: countBranches(in: body), hasDocComment: isDocumented(node),
+            branchCount: spec.roles?.estimatedBranchCount(of: body, text: text) ?? countBranches(in: body),
+            hasDocComment: isDocumented(node),
             visibility: visibility(of: node, name: name), metrics: quality?.metrics(of: node, body: body, name: name),
             documentation: documentationFacts(of: node, body: body),
             parameters: quality?.typedParameters(of: node, line: start) ?? []

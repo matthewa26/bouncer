@@ -41,7 +41,7 @@ public enum OWASPCategory: String, CaseIterable, Sendable, Codable {
     /// Each category's title and the rule IDs in it.
     private static let table: [(category: OWASPCategory, title: String, rules: [String])] = [
         (.brokenAccessControl, "Broken Access Control", [
-            "path-traversal", "ssrf", "open-redirect", "cors-credentials-any-origin"
+            "path-traversal", "ssrf", "open-redirect", "cors-credentials-any-origin", "sql-broad-grant"
         ]),
         (.securityMisconfiguration, "Security Misconfiguration", [
             "insecure-http-url", "hardcoded-ip", "debug-mode-enabled", "permissive-cors", "insecure-cookie",

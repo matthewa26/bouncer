@@ -362,6 +362,14 @@ public enum LanguageProfiles {
         ]
     )
 
+    /// `SELECT *` on one line, which `sql-select-star` flags where the SQL grammar can't read the statement; the
+    /// parse-tree check flags the rest, across lines and outside `EXISTS (SELECT * …)`.
+    public static let sqlSelectStarPattern = #"(?i)select\s+\*\s+from"#
+
+    /// A one-line `UPDATE` or `DELETE FROM` ending in `;` with no `WHERE`, which `sql-missing-where` flags where the
+    /// SQL grammar can't read the statement; the parse-tree check reads the rest, across lines and comments.
+    public static let sqlMissingWherePattern = #"(?i)^\s*(UPDATE|DELETE\s+FROM)(?:(?!\bWHERE\b).)*;\s*$"#
+
     private static let sql = LanguageProfile(
         lineCommentPrefixes: ["--"],
         functionStartPattern: #"(?i)^\s*CREATE\s+(OR\s+REPLACE\s+)?(FUNCTION|PROCEDURE)\s+"#,
@@ -369,11 +377,11 @@ public enum LanguageProfiles {
         switchBranchPattern: #"(?i)^\s*WHEN\b"#,
         extraPatternRules: [
             PatternRuleSpec(
-                id: "sql-select-star", pattern: #"(?i)select\s+\*\s+from"#,
+                id: "sql-select-star", pattern: sqlSelectStarPattern,
                 message: "SELECT * is fragile against schema changes; list the needed columns explicitly."
             ),
             PatternRuleSpec(
-                id: "sql-missing-where", pattern: #"(?i)^\s*(UPDATE|DELETE\s+FROM)(?:(?!\bWHERE\b).)*;\s*$"#,
+                id: "sql-missing-where", pattern: sqlMissingWherePattern,
                 message: "UPDATE/DELETE without a WHERE clause affects every row; confirm this is intentional."
             )
         ]

@@ -117,7 +117,8 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     /// - Returns: The fallback, or `nil` to analyze the tree.
     private func fallback(for root: Node) -> LanguageAnalyzer? {
         guard let fallback, let limit = spec.cDeclarations?.maxErrorShare ?? spec.maxErrorShare else { return nil }
-        let share = ParseQuality.errorShare(of: root, declarations: spec.cDeclarations, units: spec.parseUnits)
+        let share = spec.parseAdapters?.parseCheck.errorShare(of: root)
+            ?? ParseQuality.errorShare(of: root, declarations: spec.cDeclarations, units: spec.parseUnits)
         return share > limit ? fallback : nil
     }
 
@@ -129,7 +130,8 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     private func parse(_ file: SourceFile) throws -> Node {
         let parser = Parser()
         try parser.setLanguage(spec.grammar(forExtension: file.path.pathExtension))
-        guard let tree = parser.parse(file.contents), let root = tree.rootNode else {
+        let source = spec.parseAdapters?.sourceMask.masked(file.contents) ?? file.contents
+        guard let tree = parser.parse(source), let root = tree.rootNode else {
             throw TreeSitterAnalyzerError.parseFailed
         }
         return root
@@ -144,6 +146,7 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     private func genericFindings(file: SourceFile, context: AnalysisContext) -> [Finding] {
         let profile = LanguageProfiles.profile(for: spec.coreLanguage)
         return TextRules.make(profile: profile).flatMap { $0.evaluate(file: file, context: context) }
+            .filter { !(spec.parseAdapters?.treeRuleIDs.contains($0.ruleID) ?? false) }
     }
 
     /// Runs every shared AST-based rule against a collected declaration summary.

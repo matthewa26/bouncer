@@ -136,6 +136,21 @@ final class DuplicateCodeTests: XCTestCase {
                        "ID = LIT + LIT, ID = LIT (the here-string), then ID - ID ID # ID: a mid-word # is no comment")
     }
 
+    func testSQLCommentsStringsNamesAndDollarQuotes() {
+        let text = "-- note\nSELECT \"Name\", `id` FROM t WHERE a = 'it''s\nfine' /* c */ AND b = $tag$ x ' y $tag$"
+            + " AND c = $1;\n"
+        let sql = tokens("a.sql", text)
+        XCTAssertEqual(sql.count, 19, "SELECT ID , ID FROM ID WHERE ID = LIT AND ID = LIT AND ID = ID ;")
+        XCTAssertEqual(sql.first?.line, 2)
+        XCTAssertEqual(sql.last?.line, 3, "a '…' string spans lines")
+        let lowercased = text.replacingOccurrences(of: "SELECT", with: "select")
+            .replacingOccurrences(of: "AND", with: "and")
+            .replacingOccurrences(of: "FROM", with: "From")
+        XCTAssertEqual(sql.map(\.hash), tokens("b.sql", lowercased).map(\.hash), "keywords are case-insensitive")
+        XCTAssertEqual(tokens("a.sql", "CREATE FUNCTION f() AS $$ SELECT 1; $$;").count, 8,
+                       "CREATE FUNCTION ID ( ) AS LIT ;")
+    }
+
     func testShellCommentsStringsAndHeredocs() {
         let text = "#!/bin/bash\n# note\nn=$# x=${y#pre} # trailing\necho 'a\\' \"b\nc\" $'d\\'e'\n"
             + "cat <<-'EOF' | sort\n\tbody $x \"unclosed\n\tEOF\ndone\n"
@@ -172,7 +187,7 @@ final class DuplicateCodeTests: XCTestCase {
     }
 
     func testUnsupportedLanguagesAreNotTokenized() {
-        XCTAssertNil(CloneTokenizer.tokens(of: source("a.sql", "select 1"), keepLiterals: false))
+        XCTAssertNil(CloneTokenizer.tokens(of: source("a.ps1", "Write-Host 1"), keepLiterals: false))
     }
 
     // MARK: - Fingerprinting

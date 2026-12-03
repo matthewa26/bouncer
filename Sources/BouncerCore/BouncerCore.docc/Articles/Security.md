@@ -25,12 +25,13 @@ See <doc:RuleCatalog> for each rule's exact patterns, languages, and limits.
 
 ### A01:2025 Broken Access Control
 
-`path-traversal`, `ssrf`, `open-redirect`, `cors-credentials-any-origin`.
+`path-traversal`, `ssrf`, `open-redirect`, `cors-credentials-any-origin`, `sql-broad-grant`.
 
-Request input reaching a file path, an outbound request's URL, or a redirect's destination, and
-CORS that lets any site make credentialed requests. Access control itself (who may see which
+Request input reaching a file path, an outbound request's URL, or a redirect's destination,
+CORS that lets any site make credentialed requests, and SQL `GRANT`s of every privilege or to
+every role (`PUBLIC`). Access control itself (who may see which
 record) lives in application logic no pattern can read, so this category is covered only in part:
-these rules catch the request-input and CORS mistakes that bypass it, not a missing ownership
+these rules catch the request-input, CORS, and privilege mistakes that bypass it, not a missing ownership
 check.
 
 ### A02:2025 Security Misconfiguration
@@ -68,7 +69,8 @@ of 192 bits or fewer.
 `nosql-injection`, `groovy-eval`, `groovy-command-execution`, `jenkins-sh-interpolation`, `java-command-execution`,
 `c-command-injection`, `c-format-string`, `powershell-command-injection`.
 
-SQL, shell, and template strings built from variables, code evaluated from strings (Groovy's `Eval` and
+SQL, shell, and template strings built from variables (in SQL files, dynamic SQL that a routine builds by
+concatenation and runs with `EXECUTE`, `EXEC`, or `PREPARE`), code evaluated from strings (Groovy's `Eval` and
 `GroovyShell` included), raw HTML written into the page, unbounded C string functions, request bodies handed to
 NoSQL queries, Java's `Runtime.exec` and `ProcessBuilder` given a command built from strings, and Jenkins `sh` steps that interpolate build parameters or credentials into a double-quoted script.
 A credential interpolated that way is also exposed in the process list and build log, but the fix is the same

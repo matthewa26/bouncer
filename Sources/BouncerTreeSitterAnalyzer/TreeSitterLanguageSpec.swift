@@ -26,6 +26,8 @@ enum DocumentationStyle: Sendable {
     /// PowerShell's comment-based help (`<# .SYNOPSIS … #>`) directly above the declaration or inside it, or any
     /// comment directly above.
     case commentBasedHelp
+    /// A `--` or `/* */` comment directly above the statement that creates the declaration, as in SQL.
+    case sqlComment
 }
 
 /// How a language's naming convention signals a declaration's access level.
@@ -109,6 +111,9 @@ public struct TreeSitterLanguageSpec: Sendable {
     /// What counts as one declaration when measuring that share, for a grammar without a `CDeclarationSpec` whose
     /// declarations sit inside containers, such as PowerShell's statement lists and function bodies.
     var parseUnits: ParseUnitSpec?
+    /// What the analyzer does around a parse for a grammar that can't read all of its language, such as SQL's, or
+    /// `nil` to parse the text as written and judge it with `ParseQuality`.
+    var parseAdapters: ParseAdapters?
 
     /// Picks the grammar for a file, honoring any per-extension override.
     ///
@@ -245,6 +250,15 @@ protocol NodeRoles: Sendable {
     ///   - text: Reads a node's source text.
     /// - Returns: Whether to count its branches.
     func isSwitch(_ node: Node, text: (Node) -> String?) -> Bool
+
+    /// Estimates a function's decision points from its body's text, for a body the grammar couldn't read, such as a SQL
+    /// routine's procedural code.
+    ///
+    /// - Parameters:
+    ///   - body: The function's body.
+    ///   - text: Reads a node's source text.
+    /// - Returns: The count, or `nil` to count the body's nodes.
+    func estimatedBranchCount(of body: Node, text: (Node) -> String?) -> Int?
 }
 
 /// Reads a binary expression's operator.

@@ -39,7 +39,7 @@ public struct ImportResolvers: Sendable {
     }
 
     /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, PHP, Groovy, shell, PowerShell,
-    /// and C and C++, which take over `.h` headers and hand an Objective-C header's own imports back to the
+    /// SQL, and C and C++, which take over `.h` headers and hand an Objective-C header's own imports back to the
     /// Objective-C resolver.
     ///
     /// - Parameters:

@@ -96,6 +96,16 @@ extension NodeRoles {
         true
     }
 
+    /// Leaves a function's decision points to its body's nodes.
+    ///
+    /// - Parameters:
+    ///   - body: The function's body.
+    ///   - text: Reads a node's source text.
+    /// - Returns: `nil`.
+    func estimatedBranchCount(of body: Node, text: (Node) -> String?) -> Int? {
+        nil
+    }
+
     /// Reports whether a node of a decision or switch-branch node type is a branch; any is, unless a grammar gives a
     /// `case` and a `default` one node type, as Java does.
     ///

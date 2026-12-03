@@ -194,6 +194,7 @@ The **Scope** column says what analysis a check needs:
 | ✅ | Doc doesn't list every parameter, return value, or throw (`incomplete-documentation`) | F | 1.0.0 |
 | ✅ | Stale doc: parameter names don't match the signature (`stale-documentation`) | F | 1.0.0 |
 | ✅ | Missing file/module header (`missing-file-header`, opt-in) | F | 1.0.0 |
+| ✅ | SPDX license line required in each file's header, honoring REUSE `REUSE.toml` annotations and `.reuse/dep5` (`missing-file-header` `spdx`, `spdxLines`) | F | 1.5.0 |
 | ✅ | Missing README per package or target (opt-in `missing-readme`) | X | 1.0.0 |
 
 ## 9. Error handling and robustness

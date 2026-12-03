@@ -331,6 +331,7 @@ export function slugify(title: string): string {
 
 ```typescript after
 // Copyright 2026 Example Corp. Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
 export function slugify(title: string): string {
   return title.toLowerCase().replace(/\W+/g, "-");
 }

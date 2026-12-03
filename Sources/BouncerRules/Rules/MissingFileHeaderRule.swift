@@ -9,7 +9,10 @@ import BouncerCore
 /// Python docstring. The header is that comment (or docstring) and the comment lines right after it. A
 /// documentation comment directly above a declaration other than an `import`, `package`, `#include`, or `using`
 /// documents the declaration, not the file, so it doesn't count. With the `pattern` parameter (a regular
-/// expression), the header must also contain a match. Empty files and unrecognized languages are skipped.
+/// expression), the header must also contain a match. With `spdx: true`, one of the first `spdxLines` lines (30 by
+/// default) must hold an `SPDX-License-Identifier:` line, unless the repository's REUSE annotations (`REUSE.toml`
+/// `[[annotations]]` tables or `.reuse/dep5` `Files:` stanzas, at its root) license the file, in which case it isn't
+/// checked at all. Empty files and unrecognized languages are skipped.
 public struct MissingFileHeaderRule: Rule {
     public static let ruleID = "missing-file-header"
     public let id = MissingFileHeaderRule.ruleID
@@ -19,6 +22,10 @@ public struct MissingFileHeaderRule: Rule {
     )
     private static let docstring = TextMatching.regex(#"^\s*[rRuUbB]?("""|''')"#)
     private static let fileLevelCode = TextMatching.regex(#"^\s*(import|package|#include|using|from|@file)\b"#)
+    private static let spdxLine = TextMatching.regex(#"SPDX-License-Identifier:\s*\S"#)
+    /// How many lines from the top `spdx` looks for the license line in, unless `spdxLines` says otherwise: room
+    /// for a long license header above it.
+    static let defaultSPDXLines = 30
 
     /// Creates the rule for one language.
     ///
@@ -27,21 +34,49 @@ public struct MissingFileHeaderRule: Rule {
         self.profile = profile
     }
 
-    /// Flags a file without a header, or with one that doesn't match `pattern`.
+    /// Flags a file without a header, with one that doesn't match `pattern`, or, with `spdx` set, without an
+    /// `SPDX-License-Identifier:` line near its top. With `spdx` set, a file REUSE annotations license is skipped.
     ///
     /// Runs only when `.bouncer` enables it explicitly.
     ///
     /// - Parameters:
     ///   - file: The file to scan.
-    ///   - context: Repo-wide state, including this rule's `pattern` parameter.
-    /// - Returns: One finding at line 1, or none.
+    ///   - context: Repo-wide state, including this rule's `pattern`, `spdx`, and `spdxLines` parameters.
+    /// - Returns: One finding at the header's first line (line 1 when there's none), or none.
     public func evaluate(file: SourceFile, context: AnalysisContext) -> [Finding] {
         guard let settings = SourceText.optInSettings(id, context),
               let syntax = CommentSyntax(language: file.language, profile: profile),
-              let first = file.lines.firstIndex(where: { !TextMatching.matches(Self.skippable, $0) }) else { return [] }
+              let first = file.lines.firstIndex(where: { !TextMatching.matches(Self.skippable, $0) }),
+              !Self.isLicensedElsewhere(file, settings.parameters, repoRoot: context.repoRoot) else { return [] }
         let header = Self.header(in: file, from: first, syntax: syntax)
         let message = Self.problem(with: header, pattern: settings.parameters.string("pattern", default: ""))
+            ?? Self.spdxProblem(in: file, parameters: settings.parameters)
         return message.map { [SourceText.finding(id, settings, file, header == nil ? 0 : first, $0)] } ?? []
+    }
+
+    /// Reports whether `spdx` is set and the repository's REUSE annotations license a file, so its header needn't.
+    ///
+    /// - Parameters:
+    ///   - file: The file.
+    ///   - parameters: The rule's parameters.
+    ///   - repoRoot: The repository root, where `REUSE.toml` and `.reuse/dep5` live.
+    /// - Returns: Whether the file is licensed outside its header.
+    private static func isLicensedElsewhere(_ file: SourceFile, _ parameters: RuleParameters, repoRoot: URL) -> Bool {
+        guard parameters.bool("spdx", default: false) else { return false }
+        return ReuseCoverage(repoRoot: repoRoot).covers(RepoPath.relative(file.path, to: repoRoot))
+    }
+
+    /// Describes a missing SPDX license line, when `spdx` requires one.
+    ///
+    /// - Parameters:
+    ///   - file: The file.
+    ///   - parameters: The rule's `spdx` and `spdxLines` parameters.
+    /// - Returns: The finding's message, or `nil` if `spdx` is off or the line is there.
+    private static func spdxProblem(in file: SourceFile, parameters: RuleParameters) -> String? {
+        guard parameters.bool("spdx", default: false) else { return nil }
+        let lines = parameters.int("spdxLines", default: defaultSPDXLines)
+        guard !file.lines.prefix(lines).contains(where: { TextMatching.matches(spdxLine, $0) }) else { return nil }
+        return "File has no SPDX-License-Identifier line in its first \(lines) lines."
     }
 
     /// Describes what's wrong with a file's header, if anything.

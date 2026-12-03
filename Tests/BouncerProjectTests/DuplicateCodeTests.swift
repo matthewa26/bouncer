@@ -187,7 +187,7 @@ final class DuplicateCodeTests: XCTestCase {
     }
 
     func testUnsupportedLanguagesAreNotTokenized() {
-        XCTAssertNil(CloneTokenizer.tokens(of: source("a.ps1", "Write-Host 1"), keepLiterals: false))
+        XCTAssertNil(CloneTokenizer.tokens(of: source("a.rb", "puts 1"), keepLiterals: false))
     }
 
     // MARK: - Fingerprinting

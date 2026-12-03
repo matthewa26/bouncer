@@ -73,6 +73,10 @@ everything else.
 
 Every built-in rule can be enabled, disabled, re-severitied, and parameterized here, keyed by
 its rule ID. See <doc:RuleCatalog> for the full list of IDs and their parameters.
+A key Bouncer doesn't read in a rule entry or one of its `overrides`, such as `parameters` for
+`params` or a typo like `severty`, is ignored, so the rule would run with its defaults. Loading the
+file prints a warning to standard error naming the file, the rule, and the key, with the key it was
+probably meant to be, and goes on: the file still loads.
 
 An entry can also scope its rule by path, so one repo can hold its library code to a stricter
 standard than its tests, examples, or docs:

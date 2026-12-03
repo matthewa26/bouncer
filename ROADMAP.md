@@ -438,6 +438,7 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Man page (`man bouncer`), generated from the CLI's help, in the macOS and Linux archives | installed by Homebrew and the install script | 1.4.0 |
 | ✅ | Per-path rule settings: `include`, `exclude`, and `overrides` (`paths` with `enabled`, `severity`, `params`) on any rule entry | every kind of rule; project, change, and coverage findings judged by their file; layers append overrides | 1.5.0 |
 | ✅ | `customRules` run in every language; their IDs can be re-graded and scoped under `rules` | declared before, but never run | 1.5.0 |
+| ✅ | Warn about unknown keys in rule entries and their overrides, with a "did you mean" (`parameters` → `params`) | stderr; the file still loads | 1.5.0 |
 | ⬜ | FAQ on the landing page | | backlog |
 
 ## 16. Integrations

@@ -105,13 +105,15 @@ public struct ProfileStore {
         return try Self.read(path)
     }
 
-    /// Reads and validates one profile file.
+    /// Reads and validates one profile file, warning on standard error about any unknown key in its rule entries.
     ///
     /// - Parameter path: The profile file.
     /// - Returns: The decoded config.
     /// - Throws: `ProfileError.containsProfileKey`/`.containsHooks`, or a read/decoding error.
     public static func read(_ path: URL) throws -> BouncerConfig {
-        let config = try JSONDecoder().decode(BouncerConfig.self, from: Data(contentsOf: path))
+        let data = try Data(contentsOf: path)
+        let config = try JSONDecoder().decode(BouncerConfig.self, from: data)
+        RuleEntryKeys.warnings(in: data, file: path.path).forEach(ConfigWarnings.standardError)
         if config.profile != nil { throw ProfileError.containsProfileKey(path: path.path) }
         let hookCount = (config.hooks?.preCheck ?? []).count + (config.hooks?.postCheck ?? []).count
         if hookCount > 0 { throw ProfileError.containsHooks(path: path.path) }

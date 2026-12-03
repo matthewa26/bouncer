@@ -26,7 +26,7 @@ public struct ImportResolvers: Sendable {
     ///
     /// - Parameters:
     ///   - paths: Every indexed file's repo-relative path.
-    ///   - repoRoot: The repository root, for `tsconfig.json`, `go.mod`, `Cargo.toml`, and `composer.json`.
+    ///   - repoRoot: The repository root, for project manifests and Groovy `package` statements.
     public init(paths: Set<String>, repoRoot: URL) {
         var resolvers = Self.multiExtension(paths: paths, repoRoot: repoRoot)
         resolvers["swift"] = SwiftImportResolver(paths: paths)
@@ -38,17 +38,18 @@ public struct ImportResolvers: Sendable {
         byExtension = resolvers
     }
 
-    /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, and PHP.
+    /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, PHP, and Groovy.
     ///
     /// - Parameters:
     ///   - paths: Every indexed file's repo-relative path.
-    ///   - repoRoot: The repository root, for `tsconfig.json` and `composer.json`.
+    ///   - repoRoot: The repository root, for `tsconfig.json`, `composer.json`, and Groovy `package` statements.
     /// - Returns: Each extension's resolver.
     private static func multiExtension(paths: Set<String>, repoRoot: URL) -> [String: ImportResolver] {
         let shared: [([String], ImportResolver)] = [
             (JavaScriptImportResolver.extensions, JavaScriptImportResolver(paths: paths, repoRoot: repoRoot)),
             (ObjCImportResolver.extensions, ObjCImportResolver(paths: paths)),
-            (PHPImportResolver.extensions, PHPImportResolver(paths: paths, repoRoot: repoRoot))
+            (PHPImportResolver.extensions, PHPImportResolver(paths: paths, repoRoot: repoRoot)),
+            (GroovyImportResolver.extensions, GroovyImportResolver(paths: paths, repoRoot: repoRoot))
         ]
         return Dictionary(shared.flatMap { extensions, resolver in extensions.map { ($0, resolver) } }) { $1 }
     }

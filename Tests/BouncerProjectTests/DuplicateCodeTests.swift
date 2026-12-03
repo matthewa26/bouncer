@@ -113,6 +113,29 @@ final class DuplicateCodeTests: XCTestCase {
         XCTAssertEqual(php.map(\.hash), tokens("b.phtml", "#[Pure]\nfunction g($b) { return `x` . 'y'; }\n").map(\.hash))
     }
 
+    func testGroovyGStringsTripleQuotedAndSlashyStringsAreSingleLiterals() {
+        let text = #"""
+            // c
+            def f(a) { def r = /a\/b+/; "x ${a ? "y" : 'z'} w" + '''q
+            ''' + $/p/q/$ } /* d */
+            """#
+        let groovy = tokens("a.groovy", text)
+        XCTAssertEqual(groovy.count, 17, "def ID ( ID ) { def ID = LIT ; LIT + LIT + LIT }")
+        XCTAssertEqual(groovy.first?.line, 2)
+        XCTAssertEqual(groovy.last?.line, 3)
+        let other = "def g(b) { def s = /x/; 'k' + \"m\" + 'n' }"
+        XCTAssertEqual(groovy.map(\.hash), tokens("b.gradle", other).map(\.hash))
+        XCTAssertEqual(tokens("a.groovy", "def h = a / b / c\nh /= 2").count, 12, "division, not strings")
+    }
+
+    func testFindsCopiesAcrossGroovyFiles() {
+        let groovy = (0..<8).map {
+            "def total\($0)(List items, int floor) {\n    items.findAll { it > floor }.sum() * \($0) ?: \"none\"\n}\n"
+        }.joined()
+        let files = [("src/main/groovy/A.groovy", "package a\n" + groovy), ("lib/B.groovy", "// copy\n" + groovy)]
+        XCTAssertEqual(located(findings(files)), ["src/main/groovy/A.groovy"])
+    }
+
     func testKeepingLiteralsDistinguishesValues() {
         XCTAssertEqual(tokens("a.ts", "f(1, 'a')").map(\.hash), tokens("a.ts", "f(2, 'b')").map(\.hash))
         XCTAssertNotEqual(

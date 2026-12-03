@@ -17,44 +17,50 @@ struct CloneSyntax {
     let tripleQuotes: Bool
     /// Whether `#` also opens a line comment, unless it opens a `#[` attribute, as in PHP.
     var hashComments = false
+    /// Whether `/…/` and `$/…/$` are (slashy) strings and `"` strings interpolate `${…}` code, as in Groovy.
+    var slashyStrings = false
 
+    private typealias Byte = CloneBytes
     private static let slashes = Array("//".utf8), block = (open: Array("/*".utf8), close: Array("*/".utf8))
-    private static let quote = UInt8(ascii: "\""), apostrophe = UInt8(ascii: "'"), backtick = UInt8(ascii: "`")
     private static let swift = CloneSyntax(
-        lineComment: slashes, blockComment: block, quotes: [quote], tripleQuotes: true
+        lineComment: slashes, blockComment: block, quotes: [Byte.quote], tripleQuotes: true
     )
     /// TypeScript, JavaScript, Go, and Objective-C: `'` and `` ` `` quote too (runes, chars, template and raw
     /// strings).
     private static let cFamily = CloneSyntax(
-        lineComment: slashes, blockComment: block, quotes: [quote, apostrophe, backtick], tripleQuotes: false
+        lineComment: slashes, blockComment: block, quotes: [Byte.quote, Byte.apostrophe, Byte.backtick],
+        tripleQuotes: false
     )
     private static let python = CloneSyntax(
-        lineComment: Array("#".utf8), blockComment: nil, quotes: [quote, apostrophe], tripleQuotes: true
+        lineComment: Array("#".utf8), blockComment: nil, quotes: [Byte.quote, Byte.apostrophe], tripleQuotes: true
     )
     /// Rust: only `"` quotes, since `'` also opens a lifetime (`'a`); a char literal reads as punctuation.
     private static let rust = CloneSyntax(
-        lineComment: slashes, blockComment: block, quotes: [quote], tripleQuotes: false
+        lineComment: slashes, blockComment: block, quotes: [Byte.quote], tripleQuotes: false
     )
 
     /// PHP: `//`, `#`, and `/* */` comments, and `"`, `'`, and `` ` `` (shell) strings.
     private static let php = CloneSyntax(
-        lineComment: slashes, blockComment: block, quotes: [quote, apostrophe, backtick], tripleQuotes: false,
-        hashComments: true
+        lineComment: slashes, blockComment: block, quotes: [Byte.quote, Byte.apostrophe, Byte.backtick],
+        tripleQuotes: false, hashComments: true
     )
+    /// Groovy: `//` and `/* */` comments; `"` (GString) and `'` strings, triple-quoted or not; and slashy strings.
+    private static let groovy = CloneSyntax(
+        lineComment: slashes, blockComment: block, quotes: [Byte.quote, Byte.apostrophe], tripleQuotes: true,
+        slashyStrings: true
+    )
+    /// Each tokenized language's syntax.
+    private static let byLanguage: [Language: CloneSyntax] = [
+        .swift: swift, .typescript: cFamily, .javascript: cFamily, .go: cFamily, .objc: cFamily, .python: python,
+        .rust: rust, .php: php, .groovy: groovy
+    ]
 
     /// Looks up a language's syntax.
     ///
     /// - Parameter language: The file's language.
     /// - Returns: Its syntax, or `nil` for a language duplicate-code doesn't tokenize.
     static func of(_ language: Language) -> CloneSyntax? {
-        switch language {
-        case .swift: swift
-        case .typescript, .javascript, .go, .objc: cFamily
-        case .python: python
-        case .rust: rust
-        case .php: php
-        default: nil
-        }
+        byLanguage[language]
     }
 }
 
@@ -70,6 +76,17 @@ struct CloneTokenizer {
     private static let identifierHash = StableHash.value("ID".utf8)
     private static let literalHash = StableHash.value("LIT".utf8)
     private static let keywords = Set(CloneKeywords.all.map { StableHash.value($0.utf8) })
+    /// How many bytes a backslash escape takes: the backslash and the escaped character.
+    private static let escapeLength = 2
+    /// What opens a GString interpolation.
+    private static let interpolationOpen = Array("${".utf8)
+    /// What opens and closes a Groovy dollar-slashy string.
+    private static let dollarSlashy = (open: Array("$/".utf8), close: Array("/$".utf8))
+    /// The bytes after which a Groovy `/` opens a slashy string rather than dividing: operators, opening brackets,
+    /// and separators.
+    private static let slashyPredecessors = Set("=(,:[!&|?{};~".utf8)
+    /// The bytes after a `/` that make it a comment, a division, or `/=` rather than a slashy string.
+    private static let slashyNonOpeners = Set("/*= \t\r\n".utf8)
 
     private let bytes: [UInt8]
     private let syntax: CloneSyntax
@@ -109,7 +126,16 @@ struct CloneTokenizer {
         if byte <= Byte.space {
             line += byte == Byte.newline ? 1 : 0
             index += 1
-        } else if Self.isWordByte(byte) {
+        } else if !readSlashyString() {
+            readToken(startingWith: byte)
+        }
+    }
+
+    /// Reads a word, a comment, a string, or one punctuation character.
+    ///
+    /// - Parameter byte: The current byte.
+    private mutating func readToken(startingWith byte: UInt8) {
+        if Self.isWordByte(byte) {
             readWord(startingWith: byte)
         } else if !skipComment() && !readString() {
             readPunctuation()
@@ -178,9 +204,37 @@ struct CloneTokenizer {
         var cursor = index + 1
         while cursor < bytes.count, bytes[cursor] != quote {
             if bytes[cursor] == Byte.newline && quote != UInt8(ascii: "`") { return cursor }
-            cursor += bytes[cursor] == Byte.backslash ? 2 : 1
+            cursor = position(after: cursor, in: quote)
         }
         return min(cursor + 1, bytes.count)
+    }
+
+    /// Steps past one piece of a string's contents: a character, an escape, or a GString's `${…}` interpolation,
+    /// whose code may hold quotes of its own.
+    ///
+    /// - Parameters:
+    ///   - cursor: The piece's position.
+    ///   - quote: The string's opening quote.
+    /// - Returns: The position just past the piece.
+    private func position(after cursor: Int, in quote: UInt8) -> Int {
+        if bytes[cursor] == Byte.backslash { return cursor + Self.escapeLength }
+        guard syntax.slashyStrings, quote == Byte.quote, matches(Self.interpolationOpen, at: cursor) else {
+            return cursor + 1
+        }
+        return interpolationEnd(from: cursor + Self.interpolationOpen.count)
+    }
+
+    /// Finds the end of a `${…}` interpolation, counting nested braces; it ends at the line break if unclosed.
+    ///
+    /// - Parameter start: The position just past `${`.
+    /// - Returns: The position just past the closing `}`.
+    private func interpolationEnd(from start: Int) -> Int {
+        var depth = 1, cursor = start
+        while cursor < bytes.count, depth > 0, bytes[cursor] != Byte.newline {
+            if bytes[cursor] == Byte.openBrace { depth += 1 } else if bytes[cursor] == Byte.closeBrace { depth -= 1 }
+            cursor += 1
+        }
+        return cursor
     }
 
     /// Finds where a delimiter next ends, or the end of input if it never does.
@@ -252,6 +306,53 @@ struct CloneTokenizer {
     }
 }
 
+/// Groovy's slashy strings: `/…/`, where a `/` can't be a division, and `$/…/$`.
+extension CloneTokenizer {
+    /// Reads a slashy or dollar-slashy string at the current position, in a language that has them.
+    ///
+    /// - Returns: Whether there was one.
+    private mutating func readSlashyString() -> Bool {
+        guard syntax.slashyStrings, let end = slashyStringEnd() else { return false }
+        let start = index, startLine = line
+        advance(to: end)
+        emitLiteral(StableHash.value(bytes[start..<index]), line: startLine)
+        return true
+    }
+
+    /// Finds where a slashy string at the current position ends; a dollar-slashy one may span lines.
+    ///
+    /// - Returns: The position just past it, or `nil` if none starts here.
+    private func slashyStringEnd() -> Int? {
+        if matches(Self.dollarSlashy.open, at: index) {
+            return end(of: Self.dollarSlashy.close, from: index + Self.dollarSlashy.open.count)
+        }
+        guard bytes[index] == Byte.slash, opensSlashyString() else { return nil }
+        return closingSlash()
+    }
+
+    /// Reports whether the `/` at the current position opens a slashy string: it starts the file or follows an
+    /// operator, an opening bracket, or a separator, and isn't followed by a space, `/`, `*`, or `=`.
+    ///
+    /// - Returns: Whether it opens one.
+    private func opensSlashyString() -> Bool {
+        guard index + 1 < bytes.count, !Self.slashyNonOpeners.contains(bytes[index + 1]) else { return false }
+        let previous = bytes[..<index].last { $0 > Byte.space }
+        return previous.map(Self.slashyPredecessors.contains) ?? true
+    }
+
+    /// Finds the closing `/` of a slashy string on the current line.
+    ///
+    /// - Returns: The position just past it, or `nil` if the line ends first, so the `/` isn't a string after all.
+    private func closingSlash() -> Int? {
+        var cursor = index + 1
+        while cursor < bytes.count, bytes[cursor] != Byte.newline {
+            if bytes[cursor] == Byte.slash { return cursor + 1 }
+            cursor += bytes[cursor] == Byte.backslash ? Self.escapeLength : 1
+        }
+        return nil
+    }
+}
+
 /// Keywords for every tokenized language, kept verbatim so structure still distinguishes code.
 ///
 /// One shared list keeps the tokenizer language-neutral; a word that's a keyword in another language
@@ -285,6 +386,9 @@ enum CloneBytes {
     static let newline = UInt8(ascii: "\n"), backslash = UInt8(ascii: "\\"), space = UInt8(ascii: " ")
     static let dot = UInt8(ascii: "."), underscore = UInt8(ascii: "_"), dollar = UInt8(ascii: "$")
     static let hash = UInt8(ascii: "#"), openBracket = UInt8(ascii: "[")
+    static let slash = UInt8(ascii: "/"), quote = UInt8(ascii: "\""), apostrophe = UInt8(ascii: "'")
+    static let backtick = UInt8(ascii: "`")
+    static let openBrace = UInt8(ascii: "{"), closeBrace = UInt8(ascii: "}")
     static let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
     static let lowercaseLetters = UInt8(ascii: "a")...UInt8(ascii: "z")
     /// ORing an ASCII letter with this lowercases it.

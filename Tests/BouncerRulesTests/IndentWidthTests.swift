@@ -67,4 +67,92 @@ final class IndentWidthTests: XCTestCase {
         XCTAssertEqual(lines("def a():\n   return 1\n", .python, width: nil), [])
         XCTAssertEqual(lines("def a():\n   return 1\n", .python, width: 2), [2])
     }
+
+    func testSkipsTheRestOfABlockCommentTrailingCode() {
+        let code = """
+        struct conn {
+          int retries;   /* how many times the request was
+                            re-sent before it gave up */
+          int state;
+        };
+        """
+        XCTAssertEqual(lines(code, .c, width: 2), [])
+    }
+
+    func testCStatementsRunUntilTheirSemicolonOrBrace() {
+        let code = """
+        static const char banner[] = "a long banner, "
+                                     "joined to this one";
+        enum level {
+          LEVEL_OLD
+                    ATTRIBUTE_DEPRECATED,
+          LEVEL_NEW
+        };
+        typedef int (*callback)
+             (void *data);
+        int f(int x)
+        {
+          if(x)
+             return 1;
+          return 0;
+        }
+        """
+        XCTAssertEqual(lines(code, .c, width: 2), [13])
+    }
+
+    func testATernaryBranchSplitOverLinesIsAlignment() {
+        let code = """
+        int f(int x)
+        {
+          int r = x ?
+                  next(x) :
+                  0;
+          return r;
+        }
+        """
+        XCTAssertEqual(lines(code, .c, width: 2), [])
+    }
+
+    func testCommentsAndConditionalsBetweenALineAndItsContinuationDontBreakIt() {
+        let code = """
+        int f(int a, int b)
+        {
+          return a &&
+                 /* b is checked last */
+                 b;
+        }
+        int g(int x)
+        {
+          if(x &&
+        #ifdef CHECK_Y
+             (y > 1) &&
+        #else
+             (y > 2) &&
+        #endif
+             x) {
+            return 1;
+          }
+          return 0;
+        }
+        """
+        XCTAssertEqual(lines(code, .c, width: 2), [])
+    }
+
+    func testAnElseBranchStartsAtItsIfsBracketDepth() {
+        let code = """
+        int f(int x)
+        {
+          if(ready(x) &&
+        #ifdef WIDE
+             (x > 1)) {
+        #else
+             (x > 2)) {
+        #endif
+             x++;
+          }
+          return x;
+        }
+        """
+        XCTAssertEqual(lines(code, .c, width: 2), [9])
+    }
 }

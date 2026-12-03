@@ -1,3 +1,4 @@
+import Foundation
 import BouncerCore
 
 /// Flags a non-empty file that doesn't end with a newline.
@@ -27,9 +28,13 @@ public struct MissingFinalNewlineRule: Rule {
 }
 
 /// Flags a file that uses Windows (CRLF) line endings.
+///
+/// A Windows batch file (`.bat`, `.cmd`) isn't checked: `cmd.exe` misreads labels and jumps in one with LF endings.
 public struct CrlfLineEndingsRule: Rule {
     public static let ruleID = "crlf-line-endings"
     public let id = CrlfLineEndingsRule.ruleID
+    /// The extensions of the files that need CRLF endings.
+    private static let crlfExtensions: Set<String> = ["bat", "cmd"]
 
     /// Creates the rule.
     public init() {}
@@ -44,7 +49,8 @@ public struct CrlfLineEndingsRule: Rule {
     /// - Returns: A single finding, or none.
     public func evaluate(file: SourceFile, context: AnalysisContext) -> [Finding] {
         let settings = context.settings(for: id)
-        guard settings.enabled, let crlf = file.contents.firstIndex(of: "\r\n") else { return [] }
+        guard settings.enabled, !Self.crlfExtensions.contains(file.path.pathExtension.lowercased()),
+              let crlf = file.contents.firstIndex(of: "\r\n") else { return [] }
         let line = file.contents[..<crlf].filter { $0 == "\n" || $0 == "\r\n" }.count + 1
         let message = "File uses CRLF line endings; use LF (configure git's core.autocrlf or .gitattributes)."
         return [Finding(ruleID: id, severity: settings.severity, filePath: file.path, line: line, message: message)]
@@ -52,9 +58,16 @@ public struct CrlfLineEndingsRule: Rule {
 }
 
 /// Flags a file that indents some lines with tabs and others with spaces.
+///
+/// In a makefile (`Makefile`, `GNUmakefile`, `Makefile.am`, `Makefile.in`, `*.mk`, `*.mak`), a line starting with a
+/// tab is a recipe line, which make requires to start with one, so only the other lines are compared.
 public struct MixedIndentationRule: Rule {
     public static let ruleID = "mixed-indentation"
     public let id = MixedIndentationRule.ruleID
+    /// The names of makefiles without an extension of their own, lowercased.
+    private static let makefileNames: Set<String> = ["makefile", "gnumakefile"]
+    /// The extensions of makefiles.
+    private static let makefileExtensions: Set<String> = ["mk", "mak"]
 
     /// Creates the rule.
     public init() {}
@@ -67,13 +80,24 @@ public struct MixedIndentationRule: Rule {
     /// - Returns: A single finding, or none.
     public func evaluate(file: SourceFile, context: AnalysisContext) -> [Finding] {
         let settings = context.settings(for: id)
+        let recipesAllowed = Self.isMakefile(file.path)
         let indents = file.lines.enumerated().compactMap { index, line in line.first.map { (index, $0) } }
-            .filter { $0.1 == "\t" || $0.1 == " " }
+            .filter { ($0.1 == "\t" && !recipesAllowed) || $0.1 == " " }
         guard settings.enabled, let style = indents.first?.1,
               let mismatch = indents.first(where: { $0.1 != style }) else { return [] }
         let message = "Indentation mixes tabs and spaces; this line differs from the file's first indented line."
         let line = mismatch.0 + 1
         return [Finding(ruleID: id, severity: settings.severity, filePath: file.path, line: line, message: message)]
+    }
+
+    /// Reports whether a file is a makefile, whose recipe lines start with a tab.
+    ///
+    /// - Parameter path: The file's path.
+    /// - Returns: Whether make reads it.
+    private static func isMakefile(_ path: URL) -> Bool {
+        let name = path.lastPathComponent.lowercased()
+        return makefileNames.contains(name) || name.hasPrefix("makefile.")
+            || makefileExtensions.contains(path.pathExtension.lowercased())
     }
 }
 

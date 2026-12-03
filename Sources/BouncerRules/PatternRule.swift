@@ -11,6 +11,8 @@ public struct PatternRule: Rule {
     private let message: String
     /// Exempts a whole file when it matches anywhere, or `nil` to check every file.
     private let exemptFile: NSRegularExpression?
+    /// Whether the pattern reads only code, with strings and comments blanked.
+    private let codeOnly: Bool
 
     /// Creates a pattern rule, or returns `nil` if a pattern doesn't compile.
     ///
@@ -21,10 +23,8 @@ public struct PatternRule: Rule {
         }
         guard let regex = try? NSRegularExpression(pattern: spec.pattern),
               (exemptFile == nil) == (spec.exemptFilePattern == nil) else { return nil }
-        self.id = spec.id
-        self.regex = regex
-        self.message = spec.message
-        self.exemptFile = exemptFile
+        (self.id, self.regex, self.message) = (spec.id, regex, spec.message)
+        (self.exemptFile, codeOnly) = (exemptFile, spec.codeOnly)
     }
 
     /// Flags every line that contains a match for this rule's pattern, unless the file is exempt.
@@ -36,9 +36,19 @@ public struct PatternRule: Rule {
     public func evaluate(file: SourceFile, context: AnalysisContext) -> [Finding] {
         let settings = context.settings(for: id)
         guard settings.enabled, !isExempt(file) else { return [] }
-        return file.lines.enumerated().compactMap { index, line in
+        return lines(of: file).enumerated().compactMap { index, line in
             finding(forLine: line, index: index, file: file, severity: settings.severity)
         }
+    }
+
+    /// Reads the lines the pattern runs over: the file's, or with `codeOnly` their code alone.
+    ///
+    /// - Parameter file: The file.
+    /// - Returns: One text per line, in order; empty for a line without code when only code is read.
+    private func lines(of file: SourceFile) -> [Substring] {
+        guard codeOnly else { return file.lines }
+        let code = MaskedCodeLines(file: file, profile: LanguageProfiles.profile(for: file.language))
+        return code.lines.map { Substring($0 ?? "") }
     }
 
     /// Reports whether a file matches the exemption pattern.

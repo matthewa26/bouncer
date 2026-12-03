@@ -39,9 +39,22 @@ final class SPDXHeaderTests: XCTestCase {
         XCTAssertEqual(findings(licensed, at: "lib/a.c", ["spdx": .bool(true), "spdxLines": .int(3)]).count, 1)
     }
 
-    func testAFileWithoutAHeaderIsReportedOnceForTheHeader() {
+    func testAFileWithoutAHeaderIsReportedOnceForTheLicenseLine() {
         let found = findings("int x;\n", at: "lib/a.c", ["spdx": .bool(true)])
+        XCTAssertEqual(found.map(\.message), ["File has no SPDX-License-Identifier line in its first 30 lines."])
+        XCTAssertEqual(found.map(\.line), [1])
+    }
+
+    func testWithoutAPatternTheLicenseLineMaySitBelowAnIncludeGuard() {
+        let guarded = "#ifndef WIDGET_H\n#define WIDGET_H\n" + licensed + "#endif\n"
+        XCTAssertTrue(findings(guarded, at: "lib/widget.h", ["spdx": .bool(true)]).isEmpty)
+        let found = findings(guarded, at: "lib/widget.h", ["spdx": .bool(true), "pattern": .string("SPDX")])
         XCTAssertEqual(found.map(\.message), ["File has no header comment."])
+    }
+
+    func testABannerAbovePreprocessorLinesIsTheFileHeader() {
+        let banner = "/**********\n * Widget parsing.\n **********/\n#ifdef HAVE_WIDGETS\nint x;\n#endif\n"
+        XCTAssertTrue(findings(banner, at: "lib/a.c", ["pattern": .string("Widget")]).isEmpty)
     }
 
     func testReuseTomlAnnotationsLicenseMatchingFiles() throws {

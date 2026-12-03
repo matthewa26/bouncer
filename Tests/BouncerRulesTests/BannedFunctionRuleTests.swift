@@ -123,4 +123,17 @@ final class BannedFunctionRuleTests: XCTestCase {
                                                path: "/repo/a.py", enabling: false, parameters: [:]).isEmpty)
         XCTAssertTrue(findings("x = read_line(f)\n", .python, parameters: ["functions": .stringMap([:])]).isEmpty)
     }
+
+    func testAllowInMacrosSkipsTheDefinitionsThatWrapABannedFunction() {
+        let code = """
+        #define POOL_ALLOC(n) alloc_raw(n)
+        #define READ_ALL(p) \\
+          read_line(p)
+        static void f(char *p) { p = alloc_raw(4); }
+        """
+        XCTAssertEqual(lines(code, .c), [1, 3, 4])
+        var parameters = banned
+        parameters["allowInMacros"] = .bool(true)
+        XCTAssertEqual(findings(code, .c, parameters: parameters).map(\.line), [4])
+    }
 }

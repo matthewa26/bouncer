@@ -7,12 +7,13 @@ import BouncerCore
 /// Opt-in. A shebang, blank lines, and leading tool directives (`// swift-tools-version`, `//go:build`,
 /// `// +build`, `# -*- coding`, `"use strict"`) are skipped; the first line after them must start a comment, or a
 /// Python docstring. The header is that comment (or docstring) and the comment lines right after it. A
-/// documentation comment directly above a declaration other than an `import`, `package`, `#include`, or `using`
+/// documentation comment directly above a declaration other than an `import`, `package`, `using`, or preprocessor line
 /// documents the declaration, not the file, so it doesn't count. With the `pattern` parameter (a regular
 /// expression), the header must also contain a match. With `spdx: true`, one of the first `spdxLines` lines (30 by
 /// default) must hold an `SPDX-License-Identifier:` line, unless the repository's REUSE annotations (`REUSE.toml`
 /// `[[annotations]]` tables or `.reuse/dep5` `Files:` stanzas, at its root) license the file, in which case it isn't
-/// checked at all. Empty files and unrecognized languages are skipped.
+/// checked at all. With `spdx` and no `pattern`, that line is all a file needs: it may open with code, such as an
+/// include guard with the license comment below it. Empty files and unrecognized languages are skipped.
 public struct MissingFileHeaderRule: Rule {
     public static let ruleID = "missing-file-header"
     public let id = MissingFileHeaderRule.ruleID
@@ -21,7 +22,7 @@ public struct MissingFileHeaderRule: Rule {
         #"^\s*$|^#!|^//\s*swift-tools-version|^//go:build|^//\s*\+build|^#.*-\*-.*coding|^["']use strict["'];?\s*$"#
     )
     private static let docstring = TextMatching.regex(#"^\s*[rRuUbB]?("""|''')"#)
-    private static let fileLevelCode = TextMatching.regex(#"^\s*(import|package|#include|using|from|@file)\b"#)
+    private static let fileLevelCode = TextMatching.regex(#"^\s*(import|package|using|from|@file)\b|^\s*#\s*[a-z]+\b"#)
     private static let spdxLine = TextMatching.regex(#"SPDX-License-Identifier:\s*\S"#)
     /// How many lines from the top `spdx` looks for the license line in, unless `spdxLines` says otherwise: room
     /// for a long license header above it.
@@ -48,10 +49,30 @@ public struct MissingFileHeaderRule: Rule {
               let syntax = CommentSyntax(language: file.language, profile: profile),
               let first = file.lines.firstIndex(where: { !TextMatching.matches(Self.skippable, $0) }),
               !Self.isLicensedElsewhere(file, settings.parameters, repoRoot: context.repoRoot) else { return [] }
+        if Self.needsOnlySPDX(settings.parameters) { return spdxFindings(file, settings) }
         let header = Self.header(in: file, from: first, syntax: syntax)
         let message = Self.problem(with: header, pattern: settings.parameters.string("pattern", default: ""))
             ?? Self.spdxProblem(in: file, parameters: settings.parameters)
         return message.map { [SourceText.finding(id, settings, file, header == nil ? 0 : first, $0)] } ?? []
+    }
+
+    /// Reports whether the SPDX line is all a file needs: `spdx` is set and `pattern` isn't.
+    ///
+    /// - Parameter parameters: The rule's parameters.
+    /// - Returns: Whether the header comment itself isn't required.
+    private static func needsOnlySPDX(_ parameters: RuleParameters) -> Bool {
+        parameters.bool("spdx", default: false) && parameters.string("pattern", default: "").isEmpty
+    }
+
+    /// Flags a file without an `SPDX-License-Identifier:` line near its top, when that line is all `spdx` asks for.
+    ///
+    /// - Parameters:
+    ///   - file: The file.
+    ///   - settings: The rule's settings.
+    /// - Returns: One finding at line 1, or none.
+    private func spdxFindings(_ file: SourceFile, _ settings: RuleSettings) -> [Finding] {
+        let message = Self.spdxProblem(in: file, parameters: settings.parameters)
+        return message.map { [SourceText.finding(id, settings, file, 0, $0)] } ?? []
     }
 
     /// Reports whether `spdx` is set and the repository's REUSE annotations license a file, so its header needn't.
@@ -115,7 +136,7 @@ public struct MissingFileHeaderRule: Rule {
     /// - Parameters:
     ///   - next: The 0-based line after the comment.
     ///   - file: The file.
-    /// - Returns: Whether that line is code other than an `import`, `package`, `#include`, or `using`.
+    /// - Returns: Whether that line is code other than an `import`, `package`, `using`, or preprocessor line.
     private static func documentsDeclaration(at next: Int, in file: SourceFile) -> Bool {
         guard next < file.lines.count, !file.lines[next].allSatisfy(\.isWhitespace) else { return false }
         return !TextMatching.matches(fileLevelCode, file.lines[next])

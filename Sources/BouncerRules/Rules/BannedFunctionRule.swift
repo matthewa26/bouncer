@@ -9,7 +9,9 @@ import BouncerCore
 /// blanked, so it needs no parse tree and works in every language. A name counts as called when it's followed by
 /// `(` as a whole identifier, not as a member (`.name(`, `->name(`, `::name(`), and not where it's declared or
 /// defined: after a return type or a keyword such as `def`, `function`, or `func`, or at the start of a line that
-/// goes on to open the function's body. With `languages`, only files in those languages are checked.
+/// goes on to open the function's body. With `languages`, only files in those languages are checked. With
+/// `allowInMacros` (false), a call in a `#define`, backslash-continued lines included, isn't flagged, for a project
+/// whose macros wrap the functions it bans, as `#define DEBUGASSERT(x) assert(x)` does.
 public struct BannedFunctionRule: Rule {
     public static let ruleID = "banned-function"
     public let id = BannedFunctionRule.ruleID
@@ -18,7 +20,8 @@ public struct BannedFunctionRule: Rule {
     ///
     /// - Parameters:
     ///   - file: The file to scan.
-    ///   - context: Repo-wide state, including this rule's `functions` and `languages` parameters.
+    ///   - context: Repo-wide state, including this rule's `functions`, `languages`, and `allowInMacros`
+    ///     parameters.
     /// - Returns: One finding per banned call, in line order.
     public func evaluate(file: SourceFile, context: AnalysisContext) -> [Finding] {
         guard let settings = SourceText.optInSettings(id, context), Self.checks(file.language, settings.parameters),
@@ -26,10 +29,28 @@ public struct BannedFunctionRule: Rule {
             return []
         }
         let code = MaskedCodeLines(file: file, profile: LanguageProfiles.profile(for: file.language))
-        return code.lines.indices.flatMap { index in
+        let macros = settings.parameters.bool("allowInMacros", default: false) ? Self.macroLines(in: file) : []
+        return code.lines.indices.filter { !macros.contains($0) }.flatMap { index in
             banned.messages(calledOn: index, in: code).map { SourceText.finding(id, settings, file, index, $0) }
         }
     }
+
+    /// Finds the lines of a file's `#define`s: each directive's line and the lines a trailing backslash continues
+    /// it onto.
+    ///
+    /// - Parameter file: The file.
+    /// - Returns: The lines' 0-based indexes.
+    private static func macroLines(in file: SourceFile) -> Set<Int> {
+        var lines = Set<Int>(), continues = false
+        for (index, line) in file.lines.enumerated() {
+            if continues || TextMatching.matches(macroDefinition, line) { lines.insert(index) }
+            continues = lines.contains(index) && line.trimmingCharacters(in: .whitespaces).hasSuffix("\\")
+        }
+        return lines
+    }
+
+    /// A line that starts a macro definition.
+    private static let macroDefinition = TextMatching.regex(#"^\s*#\s*define\b"#)
 
     /// Reports whether the rule reads a file in a language: a programming language, listed in `languages` if set.
     ///

@@ -17,7 +17,7 @@ The **Scope** column says what analysis a check needs:
 
 **Defaults (warnings):** file ≤ 500 lines, function ≤ 40 lines, nesting ≤ 16 by indentation, line ≤ 120 chars, ≤ 5 TODO markers per 100 lines, no repeated 6-line block, complexity ≤ 10, ≤ 15 imports, ≤ 6 switch branches, god-class at ≤ 20 members and ≤ 10 imports, coverage ≥ 80% (taken from the README example). On Swift, TypeScript and JavaScript also: ≤ 5 parameters, no boolean flag parameters, ≤ 4 returns, cognitive complexity ≤ 15, control-flow nesting ≤ 4, LCOM4 ≤ 2.
 
-**Language support:** TypeScript (primary, including TSX), JavaScript (including JSX) and Swift get every check marked ✅ below unless a row says otherwise. Objective-C, Rust, PHP, Groovy, Python and Go are parsed too and get the same function-shape, cohesion, and single-location rules wherever the language has the construct (Go has no classes, ternaries, or `catch`). Everything else is heuristic.
+**Language support:** TypeScript (primary, including TSX), JavaScript (including JSX) and Swift get every check marked ✅ below unless a row says otherwise. Objective-C, Rust, PHP, Groovy, Java, C, C++, Python and Go are parsed too and get the same function-shape, cohesion, and single-location rules wherever the language has the construct (Go has no classes, ternaries, or `catch`). Everything else is heuristic.
 
 ### 0.1 TypeScript type safety
 
@@ -300,6 +300,8 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | Groovy `.execute()` on a command built from variables (`groovy-command-execution`) | F | 1.5.0 |
 | ✅ | Jenkins `sh`/`bat`/`powershell` steps that interpolate `params.*` or a `withCredentials` secret into a double-quoted script (`jenkins-sh-interpolation`) | F | 1.5.0 |
 | ✅ | Java `Runtime.exec` or `new ProcessBuilder` with a command concatenated or formatted from strings, or a shell given a variable (`java-command-execution`) | F | 1.5.0 |
+| ✅ | C and C++ `system`/`popen` given a command that isn't a literal (`c-command-injection`) | F | 1.5.0 |
+| ✅ | C and C++ `printf`-family call whose format isn't a literal, as in `printf(message)` (`c-format-string`) | F | 1.5.0 |
 
 ### A06 Insecure Design (not statically checkable)
 
@@ -458,7 +460,7 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | PHP (`.php`, `.phtml`), with namespace/`use` edges through Composer PSR-4 autoload and literal `require`/`include` edges | tree-sitter | 1.3.0 |
 | ✅ | Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, `Jenkinsfile`), with package/`import` edges; Gradle and Jenkins configuration blocks and Spock blocks aren't treated as code | tree-sitter | 1.5.0 |
 | ✅ | Java, with package/`import` edges shared with Groovy | tree-sitter | 1.5.0 |
-| ⬜ | C and C++ | tree-sitter | planned 1.5.0 |
+| ✅ | C and C++, with #include edges | tree-sitter | 1.5.0 |
 | ⬜ | bash and zsh | tree-sitter | planned 1.5.0 |
 | ⬜ | PowerShell | tree-sitter | planned 1.5.0 |
 | ⬜ | SQL | tree-sitter | planned 1.5.0 |

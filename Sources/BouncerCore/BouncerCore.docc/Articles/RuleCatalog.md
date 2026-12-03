@@ -9,8 +9,10 @@ worth fixing.
 ## Where each rule runs
 
 Swift, TypeScript (`.ts`, `.mts`, `.cts`, and `.tsx` via the TSX grammar), JavaScript
-(`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), and Objective-C (`.m`, `.mm`,
-and Objective-C `.h` headers) get most of these rules computed exactly from a real parse tree. Every other supported
+(`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, and `Jenkinsfile`s),
+and Objective-C (`.m`, `.mm`, and Objective-C `.h` headers) get most of these rules computed exactly from a real
+parse tree. In Gradle scripts and Jenkinsfiles, the closures passed to calls are configuration rather than code, so
+`long-closure` skips them, as it skips Spock blocks. Every other supported
 language (zsh, bash, PowerShell, C++, Java, SQL, C, and anything unrecognized) gets the same checks
 computed heuristically instead, from
 indentation and regular expressions rather than a real grammar. The rule IDs, defaults, and

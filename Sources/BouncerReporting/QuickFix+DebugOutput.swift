@@ -45,6 +45,11 @@ enum DebugOutputFixes {
             languages: [.java], callees: ["out", "err"].flatMap { stream in
                 ["println", "print", "printf"].map { "System.\(stream).\($0)" }
             }, needsSemicolon: true
+        ),
+        "groovy-debug-print": DebugCall(
+            languages: [.groovy], callees: ["println", "print", "printf"].flatMap { name in
+                [name, "System.out.\(name)", "System.err.\(name)"]
+            }, needsSemicolon: false
         )
     ]
 

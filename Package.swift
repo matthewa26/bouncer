@@ -15,6 +15,12 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-docc-plugin", from: "1.3.0"),
         .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.25.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-go", from: "0.25.0"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-c", exact: "0.24.2"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-bash", exact: "0.25.1"),
+        // C++'s last release still depends on ChimeHQ's SwiftTreeSitter, so it's pinned to a later commit that doesn't.
+        .package(
+            url: "https://github.com/tree-sitter/tree-sitter-cpp", revision: "c009222808634c1014f82438d4883753516a2c24"
+        ),
         // The Groovy grammar has no releases, so it's pinned to a commit.
         .package(
             url: "https://github.com/murtaza64/tree-sitter-groovy", revision: "2a6ddd558b6aa39c5b77d8db9fe9baf817486b2c"
@@ -89,7 +95,10 @@ let package = Package(
                 "CTreeSitterJava",
                 .product(name: "SwiftTreeSitter", package: "swift-tree-sitter"),
                 .product(name: "TreeSitterGo", package: "tree-sitter-go"),
-                .product(name: "TreeSitterGroovy", package: "tree-sitter-groovy")
+                .product(name: "TreeSitterGroovy", package: "tree-sitter-groovy"),
+                .product(name: "TreeSitterC", package: "tree-sitter-c"),
+                .product(name: "TreeSitterCPP", package: "tree-sitter-cpp"),
+                .product(name: "TreeSitterBash", package: "tree-sitter-bash")
             ]
         ),
         .target(name: "BouncerCoverage", dependencies: ["BouncerCore"]),

@@ -1,5 +1,5 @@
 {
-  "originHash" : "b6608e369526bb1de0e21ee6706b4fa690cbead36d0acdbe7a1c68e14327f6cf",
+  "originHash" : "ef8767856f8ab08682c7d1c2b07725bbca57e79e2f110a6e82b082502f40df8f",
   "pins" : [
     {
       "identity" : "aexml",
@@ -100,12 +100,21 @@
       }
     },
     {
+      "identity" : "xcode-project-format",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/xcode-project-format.git",
+      "state" : {
+        "revision" : "c132630aabf40f6d6c3f7bb004595d2e5a28ea42",
+        "version" : "0.1.0"
+      }
+    },
+    {
       "identity" : "xcodeproj",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tuist/XcodeProj",
       "state" : {
-        "revision" : "89dee4125922f63d4738e85ca6115e4f9babcaea",
-        "version" : "9.16.1"
+        "revision" : "a97494b14b5ba3184b48c050d034c7534356e0ae",
+        "version" : "9.17.8"
       }
     }
   ],

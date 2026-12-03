@@ -25,6 +25,7 @@ enum QuickFixes {
         .merging(ImportFixes.fixers) { first, _ in first }
         .merging(RewriteFixes.fixers) { first, _ in first }
         .merging(DebugOutputFixes.fixers) { first, _ in first }
+        .merging(CStyleFixes.fixers) { first, _ in first }
 
     /// Works out a finding's fix.
     ///

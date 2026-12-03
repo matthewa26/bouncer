@@ -1,3 +1,4 @@
+import Foundation
 import SwiftTreeSitter
 import BouncerCore
 
@@ -100,8 +101,9 @@ struct ParenSpacingCheck: CStyleCheck {
 ///
 /// It reads binary expressions (`#if` conditions included), assignments (`+=` too), and a declaration's `= value`;
 /// the parse tree keeps unary operators (`-x`, `!x`, `*p`, `&x`), member access (`->`, `.`), a declarator's `*`, and
-/// an `#include <a/b.h>` path out of them. `ignoredOperators` lists operators left unchecked, such as `["*", "/"]`
-/// for a style that writes `a*b + c`.
+/// an `#include <a/b.h>` path out of them, and a parenthesized lone name right against `-`, `+`, `*`, or `&`, as in
+/// `(time_t)-1`, is likely a cast the parser misread, so it isn't checked. `ignoredOperators` lists operators left
+/// unchecked, such as `["*", "/"]` for a style that writes `a*b + c`.
 struct OperatorSpacingCheck: CStyleCheck {
     /// The node types the check reads.
     let nodeTypes: Set<String> = [CNode.binaryExpression, "assignment_expression", "init_declarator"]
@@ -109,6 +111,9 @@ struct OperatorSpacingCheck: CStyleCheck {
     let rule: CStyleRule
     /// The operators left unchecked.
     private let ignored: Set<String>
+    /// The operators that, written against a parenthesized name, may be a cast's unary operand the parser read as
+    /// a binary operator, as in `(DWORD)-1` or `(LPVOID)&value`.
+    private static let unaryLookalikes: Set<String> = ["-", "+", "*", "&"]
 
     /// The rule the check enforces.
     static let ruleID = "c-operator-spacing"
@@ -128,7 +133,9 @@ struct OperatorSpacingCheck: CStyleCheck {
     func finding(at node: Node) -> Finding? {
         guard !node.hasError, let operation = operatorToken(of: node) else { return nil }
         let written = rule.text(of: operation)
-        guard !ignored.contains(written), !isSpaced(operation) else { return nil }
+        guard !ignored.contains(written), !isSpaced(operation), !mayBeCast(node, operation: operation) else {
+            return nil
+        }
         return rule.finding(at: operation, "Put a space on each side of " + written + ".")
     }
 
@@ -139,6 +146,20 @@ struct OperatorSpacingCheck: CStyleCheck {
     private func operatorToken(of node: Node) -> Node? {
         node.nodeType == "init_declarator"
             ? CStyleNode.child(ofType: "=", in: node) : node.child(byFieldName: "operator")
+    }
+
+    /// Reports whether a binary expression may be a cast the parser misread: a parenthesized lone name right
+    /// against a `-`, `+`, `*`, or `&`, as in `(time_t)-1`, where the name is likely a type.
+    ///
+    /// - Parameters:
+    ///   - node: A binary expression, assignment, or initialized declarator.
+    ///   - operation: Its operator.
+    /// - Returns: Whether the parse is in doubt.
+    private func mayBeCast(_ node: Node, operation: Node) -> Bool {
+        guard Self.unaryLookalikes.contains(rule.text(of: operation)), let left = node.child(byFieldName: "left"),
+              left.nodeType == "parenthesized_expression", left.namedChildCount == 1,
+              left.namedChild(at: 0)?.nodeType == "identifier" else { return false }
+        return NSMaxRange(left.range) == operation.range.location
     }
 
     /// Reports whether an operator has whitespace on both sides.
@@ -156,7 +177,8 @@ struct OperatorSpacingCheck: CStyleCheck {
 ///
 /// `space: "none"` (the default) flags `(int) x` and wants `(int)x`; `"one"` flags `(int)x` and wants exactly one
 /// space. A cast to a bare type name of a value starting with `-`, `+`, `*`, or `&`, as in `(len) - 1`, may be a
-/// parenthesized name the parser misread, so it isn't checked.
+/// parenthesized name the parser misread, so it isn't checked. A cast wrapped onto the next line, with the line break
+/// right after the `)`, isn't checked either.
 struct CastSpacingCheck: CStyleCheck {
     /// The expressions that could be the right side of a misread subtraction, addition, or multiplication.
     private static let ambiguousValues: Set<String> = ["unary_expression", "pointer_expression"]
@@ -179,8 +201,9 @@ struct CastSpacingCheck: CStyleCheck {
     /// - Returns: Its finding, or `nil`.
     func finding(at node: Node) -> Finding? {
         guard let close = CStyleNode.child(ofType: ")", in: node), let value = node.child(byFieldName: "value"),
-              !isAmbiguous(node, value: value), rule.source.gap(between: close, and: value) != wanted
-        else { return nil }
+              !isAmbiguous(node, value: value) else { return nil }
+        let gap = rule.source.gap(between: close, and: value)
+        guard !gap.contains("\n"), gap != wanted else { return nil }
         let message = wanted.isEmpty ? "Remove the space after the cast: (type)value." : "Put one space after the cast."
         return rule.finding(at: node, message)
     }

@@ -3081,11 +3081,15 @@ if (!queue)
 ### `c-operator-spacing`
 
 ```c before
-total=count*2+1;
+int total(int count) {
+    return count*2+1;
+}
 ```
 
 ```c after
-total = count * 2 + 1;
+int total(int count) {
+    return count * 2 + 1;
+}
 ```
 
 ### `c-cast-spacing`
@@ -3115,11 +3119,15 @@ int width(const struct box *box) {
 ### `c-sizeof-parens`
 
 ```c before
-memset(&state, 0, sizeof state);
+void reset(struct state *state) {
+    memset(state, 0, sizeof *state);
+}
 ```
 
 ```c after
-memset(&state, 0, sizeof(state));
+void reset(struct state *state) {
+    memset(state, 0, sizeof(*state));
+}
 ```
 
 ### `c-typedef-struct`

@@ -6,7 +6,8 @@ import BouncerCore
 /// turns it on, and each reads only the file in front of it, so a per-path setting can scope it to some folders.
 ///
 /// The rules read the parse tree, and the text between nodes where the tree drops what they judge (whitespace and
-/// line breaks). A file that falls back to the heuristic analyzer isn't checked.
+/// line breaks). A file that falls back to the heuristic analyzer isn't checked, and neither is code the parser
+/// misread, such as a declaration behind an unknown macro (`CStyleParseDoubt`).
 ///
 /// - `c-cpp-comment`: a `//` comment in a C file (`CppCommentCheck`).
 /// - `c-else-placement`: `} else` on one line, or on two (`ElsePlacementCheck`).
@@ -34,9 +35,20 @@ enum CStyleSmells {
         guard !checksByType.isEmpty else { return [] }
         var findings: [Finding] = []
         TreeWalk.forEach(tree.root) { node in
-            findings += (checksByType[node.nodeType ?? ""] ?? []).compactMap { $0.finding(at: node) }
+            guard let checks = checksByType[node.nodeType ?? ""], isTrusted(node) else { return }
+            findings += checks.compactMap { $0.finding(at: node) }
         }
         return findings
+    }
+
+    /// Reports whether a node's parse is sound enough to judge (see `CStyleParseDoubt`); a comment or preprocessor
+    /// line always is, since the grammar reads one even beside code it can't parse.
+    ///
+    /// - Parameter node: A node a check reads.
+    /// - Returns: Whether the checks may judge it.
+    private static func isTrusted(_ node: Node) -> Bool {
+        let type = node.nodeType ?? ""
+        return type == "comment" || type.hasPrefix("preproc_") || !CStyleParseDoubt.isInDoubt(node)
     }
 
     /// The check behind each rule.

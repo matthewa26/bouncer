@@ -3,8 +3,14 @@ import BouncerCore
 
 /// `c-parenthesized-return`: a `return` whose whole value is in parentheses, as in `return (x);` or `return(x);`.
 ///
-/// Only parentheses around the whole value count: `return (a + b) * c;` and `return (int)x;` aren't flagged.
+/// Only parentheses around the whole value count: `return (a + b) * c;` and `return (int)x;` aren't flagged. With
+/// `allowExpressions` (false), only a lone name or literal in parentheses is, as in `return (x);`, leaving
+/// `return (a == b);` to a style that brackets a returned expression.
 struct ParenthesizedReturnCheck: CStyleCheck {
+    /// The values `allowExpressions` still flags in parentheses: a lone name or literal.
+    private static let simpleValues: Set<String> = [
+        "identifier", "number_literal", "string_literal", "char_literal", "true", "false", "null"
+    ]
     /// The node types the check reads.
     let nodeTypes: Set<String> = ["return_statement"]
     /// The rule, as configured, with the file.
@@ -13,14 +19,30 @@ struct ParenthesizedReturnCheck: CStyleCheck {
     /// The rule the check enforces.
     static let ruleID = "c-parenthesized-return"
 
+    /// Whether a parenthesized expression, rather than a lone name or literal, may be returned.
+    private var allowsExpressions: Bool {
+        rule.parameters.bool("allowExpressions", default: false)
+    }
+
     /// Flags a `return` of a parenthesized value.
     ///
     /// - Parameter node: A `return` statement.
     /// - Returns: Its finding, or `nil`.
     func finding(at node: Node) -> Finding? {
         let value = TreeWalk.namedChildren(node).first { $0.nodeType != "comment" }
-        guard value?.nodeType == "parenthesized_expression" else { return nil }
+        guard let value, value.nodeType == "parenthesized_expression", !allowsExpressions || isSimple(value) else {
+            return nil
+        }
         return rule.finding(at: node, "Drop the parentheses around the returned value, as in return x;")
+    }
+
+    /// Reports whether parentheses hold only a name or a literal.
+    ///
+    /// - Parameter value: The parenthesized value.
+    /// - Returns: Whether what's inside is that simple.
+    private func isSimple(_ value: Node) -> Bool {
+        let inner = TreeWalk.namedChildren(value).filter { $0.nodeType != "comment" }
+        return inner.count == 1 && Self.simpleValues.contains(inner[0].nodeType ?? "")
     }
 }
 

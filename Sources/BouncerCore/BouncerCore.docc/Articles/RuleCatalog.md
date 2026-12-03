@@ -53,14 +53,14 @@ These run on every language.
 | `file-length` | A file's logical line count (blank and comment-only lines excluded) | warning | `maxLines` (500) |
 | `long-function` | A function's logical line count | warning | `maxLines` (40) |
 | `deep-nesting` | A line's indentation depth | warning | `maxDepth` (16), `indentWidth` (4) |
-| `long-lines` | A line's character count | warning | `maxLength` (120) |
+| `long-lines` | A line's character count | warning | `maxLength` (120); `ignorePatterns`: regexes exempting a line with a match anywhere, such as `[" https://"]` (none) |
 | `todo-density` | TODO/FIXME/HACK marker density across a file | warning | `maxPerHundredLines` (5) |
 | `duplicate-block` | A repeated block of lines within the same file, reported once per copied region | warning | `windowSize` (6) |
 | `commented-out-code` | A stretch of non-doc comment lines that reads as code, reported at its first line | warning | `minLines` (2) |
 | `redundant-comment` | A one-line comment that only restates the statement below it; off unless configured | warning | none |
 | `trailing-whitespace` | A line ending in a space or tab | warning | none |
 | `secret-looking-pattern` | A line matching a small set of credential-shaped patterns (OWASP A04:2025) | warning | none |
-| `inconsistent-indent` | A block indented by a different number of spaces than the file's other blocks, reported once per file (not Go or SQL); with `width`, each code line indented by spaces that aren't a multiple of it, aligned continuation lines aside | warning | `width`: the indentation unit every line's leading spaces must be a multiple of (none: compare blocks with each other) |
+| `inconsistent-indent` | A block indented by a different number of spaces than the file's other blocks, reported once per file (not Go or SQL); with `width`, each code line indented by spaces that aren't a multiple of it, aligned continuation lines (and in C, a statement's lines before its `;` or brace) and lines inside a block comment aside | warning | `width`: the indentation unit every line's leading spaces must be a multiple of (none: compare blocks with each other) |
 | `hardcoded-ip` | An IPv4 address in a string literal, except loopback, `0.x`, link-local, multicast and netmasks, documentation ranges, versions, and test files (OWASP A02:2025) | warning | `allow`: address prefixes to accept (none) |
 | `duplicate-import` (Swift, TS/JS, Python, Go) | A module imported twice in one file | warning | none |
 | `unsorted-imports` (Swift, TS/JS, Python) | An import out of alphabetical order within its group; off unless configured | warning | none |
@@ -69,18 +69,18 @@ These run on every language.
 | `test-sleep` | A real sleep in a test file (`sleep`, `Thread.sleep`, `Task.sleep`, `time.Sleep`, `setTimeout` with a delay, `asyncio.sleep`) | warning | none |
 | `test-network-call` | A test calling a real network service (`URLSession.shared`, or `fetch`/`requests`/`http.Get`/`axios` with a non-local URL) | warning | none |
 | `test-real-clock` | A test reading the real clock (`Date()`, `Date.now`, `time.Now()`, `datetime.now()`); off unless configured | warning | none |
-| `missing-file-header` | A file that doesn't open with a header comment, or whose header doesn't match `pattern`, or, with `spdx`, has no `SPDX-License-Identifier:` line near its top, unless `REUSE.toml` `[[annotations]]` or `.reuse/dep5` `Files:` stanzas at the repo root license it; off unless configured | warning | `pattern`: a regex the header must contain (none); `spdx`: require the SPDX line (`false`); `spdxLines`: how many lines from the top to look in (30) |
+| `missing-file-header` | A file that doesn't open with a header comment, or whose header doesn't match `pattern`, or, with `spdx`, has no `SPDX-License-Identifier:` line near its top (with `spdx` and no `pattern`, that line is all it needs, so a header may open with an include guard), unless `REUSE.toml` `[[annotations]]` or `.reuse/dep5` `Files:` stanzas at the repo root license it; off unless configured | warning | `pattern`: a regex the header must contain (none); `spdx`: require the SPDX line (`false`); `spdxLines`: how many lines from the top to look in (30) |
 | `abbreviation` | A declared name using a known abbreviation (`usrMgr`, `btnCnt`), less each language's idioms; off unless configured | warning | `allow`, `deny`: words, as `word` or `word=expansion` |
 | `forbidden-import` (Swift, TS/JS, Python, Go, Java, C/C++) | An import that `deny` forbids for the file's path, or that `allow` leaves out; does nothing until configured | warning | `deny`, `allow`: `"<glob>=<module>,<module>"` entries (a bare module list applies everywhere) |
-| `banned-function` | A call to a function `functions` bans, named as a whole identifier followed by `(`, outside comments and strings, not as a member (`.f(`, `->f(`, `::f(`) and not where it's declared or defined; the message names the replacement when one is given; does nothing until configured | warning | `functions`: an object mapping each banned name to its replacement (`""` for none), or a list of names; `languages`: language names or file extensions to check (all) |
+| `banned-function` | A call to a function `functions` bans, named as a whole identifier followed by `(`, outside comments and strings, not as a member (`.f(`, `->f(`, `::f(`) and not where it's declared or defined; the message names the replacement when one is given; does nothing until configured | warning | `functions`: an object mapping each banned name to its replacement (`""` for none), or a list of names; `languages`: language names or file extensions to check (all); `allowInMacros`: skip calls in a `#define`, the wrapper a project bans a function in favour of (`false`) |
 | `path-traversal` | Request input (`req.params`, `request.args`, `r.URL.Query()`, …) reaching a path join or file call, on the same line or through a variable assigned within 10 lines (OWASP A01:2025) | warning | none |
 | `logged-secret` | A log or print call that writes a password, secret, API or private key, auth token, SSN, or card number (OWASP A09:2025) | warning | none |
 | `empty-catch` (C++, C#/Kotlin/Dart files, and PowerShell files the grammar can't read) | A `catch` block with nothing but whitespace inside; the parse-tree version covers Swift, TS/JS, Python, Go, PHP, Groovy, Java, and PowerShell (OWASP A10:2025) | warning | none |
 | `null-collection-return` (Swift, TS, Python, Java) | A function declared to return an optional or nullable collection (`-> [T]?`, `T[] \| null`, `Optional[List[T]]`, a Java `List`/`Map`/array) whose own body returns `nil`/`null`/`None` and never an empty one, unless its doc comment says what the null means; off unless configured | warning | none |
 | `shared-mutable-state` (Swift, Go; TS/JS and Python through `languages`) | A Swift global or `static var` outside an actor or global actor, a Go package-level `var` written by a function, a TS/JS module-level `let` reassigned in a file with async code, or a Python `global` in a threaded or asyncio file, with no lock, queue, or atomic in the file | warning | `languages` (`["swift", "go"]`) |
 | `missing-final-newline` | A non-empty file that doesn't end with a newline | warning | none |
-| `crlf-line-endings` | A file using Windows (CRLF) line endings, reported once per file | warning | none |
-| `mixed-indentation` | A file indenting some lines with tabs and others with spaces | warning | none |
+| `crlf-line-endings` | A file using Windows (CRLF) line endings, reported once per file; a `.bat` or `.cmd` batch file isn't checked | warning | none |
+| `mixed-indentation` | A file indenting some lines with tabs and others with spaces; a makefile's tab-indented recipe lines don't count | warning | none |
 | `consecutive-blank-lines` | A run of blank lines longer than the limit | warning | `maxBlankLines` (2) |
 | `weak-crypto` | MD5, SHA-1, DES, or ECB mode; DES and ECB only as cipher names (`DES`, `MODE_ECB`, `des-ede3`, `aes-128-ecb`), so the word "des" in prose isn't one (OWASP A04:2025) | warning | none |
 | `disabled-tls-verification` | `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `verify=False`, `InsecureSkipVerify: true`, `curl -k` (OWASP A04:2025) | warning | none |
@@ -706,19 +706,22 @@ except `c-cpp-comment`, on C++ files too.
 | `c-cpp-comment` | A `//` comment in a C file; off unless configured | warning | `standard` (`c89`: every one; `c99`: only one a trailing backslash continues onto the next line) |
 | `c-else-placement` | An `else` (or `else if`) on the wrong line for its `if` block's `}`; off unless configured | warning | `style` (`same-line`, `} else`; or `new-line`, `else` below the `}`) |
 | `c-call-paren-spacing` | A space between a function's name and its `(` in a call, as in `run (x)`, or a declaration; and the space after `if`, `while`, `for`, `switch`; off unless configured | warning | `declarations` (true), `keywordParenSpace` (`any`; or `none`, `if(x)`; or `one`, `if (x)`), `keywords` (`if`, `while`, `for`, `switch`; `sizeof` may be added) |
-| `c-explicit-null-comparison` | `x == NULL`, `x != NULL`, or `NULL == x` as a condition, rather than `if(!x)` or `if(x)`; off unless configured | warning | `nullNames` (`NULL`, `nullptr`) |
-| `c-assignment-in-condition` | An assignment (`=`, `+=`, …) inside an `if`, `while`, `do … while`, or `for` condition; off unless configured | warning | `allowParenthesized` (true: `while((c = getc(f)) != EOF)` is allowed) |
+| `c-explicit-null-comparison` | `x == NULL`, `x != NULL`, or `NULL == x` as a condition, rather than `if(!x)` or `if(x)`; off unless configured | warning | `nullNames` (`NULL`, `nullptr`); `statements`: the conditions checked (`if`, `while`, `do`, `for`, `ternary`) |
+| `c-assignment-in-condition` | An assignment (`=`, `+=`, …) inside an `if`, `while`, `do … while`, or `for` condition; off unless configured | warning | `allowParenthesized` (true: `while((c = getc(f)) != EOF)` is allowed); `statements`: the conditions checked (`if`, `while`, `do`, `for`) |
 | `c-one-statement-per-line` | Two statements on one line, an unbraced body on its `if`, `else`, loop, or `do` line (`if(x) return;`), or a statement on its block's `{` line; off unless configured | warning | `allowSameLineBody` (false) |
 | `c-operator-spacing` | A binary or assignment operator, or a declaration's `=`, without a space or line break on each side, as in `a=b+1`; off unless configured | warning | `ignoredOperators` (none) |
 | `c-cast-spacing` | A space after a cast's `)`, as in `(int) x`; off unless configured | warning | `space` (`none`; or `one`, exactly one space) |
-| `c-parenthesized-return` | A `return` whose whole value is in parentheses, as in `return (x);`; off unless configured | warning | none |
+| `c-parenthesized-return` | A `return` whose whole value is in parentheses, as in `return (x);`; off unless configured | warning | `allowExpressions` (false: with true, only a lone name or literal in parentheses is flagged, not `return (a == b);`) |
 | `c-sizeof-parens` | `sizeof` of an expression without parentheses, as in `sizeof x` or `sizeof *p`; off unless configured | warning | none |
 | `c-typedef-struct` | A `typedef` naming a struct type, as in `typedef struct node node_t;`, where a style writes `struct node`; off unless configured | warning | `namedOnly` (false: an anonymous struct's typedef is flagged too) |
 | `c-os-ifdef` | An `#ifdef`, `#ifndef`, `#if`, or `#elif` testing an operating system, compiler, or CPU macro (`_WIN32`, `__APPLE__`, `__linux__`, `_MSC_VER`, …) rather than a feature macro (`HAVE_…`); off unless configured | warning | `macros` (the built-in list; `X*` matches a prefix), `extraMacros` (none), `allowedPrefixes` (none) |
 | `c-banned-format-specifier` | A listed conversion in a `printf`- or `scanf`-family format, such as `%n`; off unless configured | warning | `specifiers` (`%n`), `functions` (the `printf` and `scanf` families and `syslog`) |
 
 The C style rules read the parse tree, and the text between its nodes where the tree drops what they judge
-(whitespace and line breaks); a file that falls back to the heuristic checks isn't style-checked. Only C code is
+(whitespace and line breaks); a file that falls back to the heuristic checks isn't style-checked, and neither is
+code the parser misread: a node holding, beside, or inside a parse error, one after a declaration the parser had
+to invent a `;` for (as behind an unknown macro such as `UNITTEST`), or an expression statement outside any
+function (as `CURL_EXTERN CURLcode run(CURL *curl);` reads to the grammar). Only C code is
 read, so a macro's body (`#define`) isn't checked, while code inside `#if` blocks is. `c-else-placement` skips an
 `if` whose body has no braces, and an `else` with a comment between it and the `}`. `c-call-paren-spacing` skips a
 callee or declarator in parentheses (`(*handler) (x)`), and a keyword not followed by `(` (`sizeof x`,
@@ -726,9 +729,10 @@ callee or declarator in parentheses (`(*handler) (x)`), and a keyword not follow
 `do`, `for`, or `?:` condition, or a parenthesized, negated, `&&`, or `||` part of one, so `return p != NULL;`
 isn't. `c-assignment-in-condition` skips a `for` loop's initializer and update. `c-one-statement-per-line`
 skips an `else if` and an empty `;` body (`while(*p++);`). `c-operator-spacing` leaves unary operators, `->` and
-`.`, a declarator's `*`, and `#include` paths alone, and checks `#if` conditions. `c-cast-spacing` skips a cast
+`.`, a declarator's `*`, and `#include` paths alone, and checks `#if` conditions. `c-operator-spacing` also skips a parenthesized lone name right
+against `-`, `+`, `*`, or `&` (`(DWORD)-1`), likely a cast the parser misread. `c-cast-spacing` skips a cast
 to a bare type name of a value starting with `-`, `+`, `*`, or `&` (`(len) - 1`), which may be a misread
-subtraction. `c-sizeof-parens` skips C++'s `sizeof...(T)`. `c-typedef-struct` skips a typedef of a pointer or
+subtraction, and a cast followed by a line break. `c-sizeof-parens` skips C++'s `sizeof...(T)`. `c-typedef-struct` skips a typedef of a pointer or
 function type built on a struct (`typedef struct node *node_ptr;`). `c-os-ifdef` reports each directive once, at
 its first listed macro, and never flags one starting with an `allowedPrefixes` entry, so `macros: ["_*", "__*"]`
 with `allowedPrefixes: ["__cplusplus", "__STDC"]` flags every reserved macro but those.

@@ -165,6 +165,7 @@ The **Scope** column says what analysis a check needs:
 | ✅ | Layering rules declared as ordered path globs (`layer-violation`) | X | 1.0.0 |
 | ✅ | Forbidden imports per path (custom allow/deny list) (`forbidden-import`) | F | 1.0.0 |
 | ✅ | Banned function calls with a configured replacement, in any language (`banned-function`, opt-in; `functions`, `languages`) | F | 1.5.0 |
+| ✅ | Banned functions allowed in the `#define` that wraps them (`banned-function` `allowInMacros`) | F | 1.5.0 |
 | ✅ | Hub modules (`hub-module`) | X | 1.0.0 |
 | ✅ | Unused dependencies in the package manifest (`unused-dependency`: SwiftPM, package.json, go.mod; not Python) | X | 1.0.0 |
 | ✅ | Public API surface growth (new public symbols in a diff) (opt-in `public-api-growth`, in `check`) | X + git | 1.0.0 |
@@ -196,6 +197,7 @@ The **Scope** column says what analysis a check needs:
 | ✅ | Stale doc: parameter names don't match the signature (`stale-documentation`) | F | 1.0.0 |
 | ✅ | Missing file/module header (`missing-file-header`, opt-in) | F | 1.0.0 |
 | ✅ | SPDX license line required in each file's header, honoring REUSE `REUSE.toml` annotations and `.reuse/dep5` (`missing-file-header` `spdx`, `spdxLines`) | F | 1.5.0 |
+| ✅ | With `spdx` and no `pattern`, the SPDX line alone is required, so a header may open with an include guard; a banner above preprocessor lines is the file's header | F | 1.5.0 |
 | ✅ | Missing README per package or target (opt-in `missing-readme`) | X | 1.0.0 |
 
 ## 9. Error handling and robustness
@@ -379,6 +381,9 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Mixed tabs and spaces (`mixed-indentation`) | F | 1.0.0 |
 | ✅ | Inconsistent indent width (`inconsistent-indent`) | F | 1.0.0 |
 | ✅ | Fixed indent width: every code line a multiple of `width` spaces, aligned continuation lines aside (`inconsistent-indent` `width`) | F | 1.5.0 |
+| ✅ | `inconsistent-indent` `width` skips block-comment continuation lines, C statements until their `;` or brace, ternary branches, and `#else` branches' brackets | F | 1.5.0 |
+| ✅ | Long lines exempted by pattern, such as a link (`long-lines` `ignorePatterns`) | F | 1.5.0 |
+| ✅ | Makefile recipe tabs don't count as mixed indentation; `.bat`/`.cmd` files may use CRLF | F | 1.5.0 |
 | ✅ | CRLF line endings (`crlf-line-endings`) | F | 1.0.0 |
 | ✅ | Multiple consecutive blank lines (`consecutive-blank-lines`) | F | 1.0.0 |
 | ✅ | Unsorted or duplicate imports (`duplicate-import`; opt-in `unsorted-imports`, not Go) | F | 1.0.0 |
@@ -401,6 +406,8 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | C `typedef struct … name;` where a style writes `struct name` (opt-in `c-typedef-struct`) | F | 1.5.0 |
 | ✅ | C `#ifdef` on an OS, compiler, or CPU macro rather than a `HAVE_…` feature macro (opt-in `c-os-ifdef`) | F | 1.5.0 |
 | ✅ | C banned `printf`/`scanf` format conversions, `%n` by default (opt-in `c-banned-format-specifier`) | F | 1.5.0 |
+| ✅ | C style rules stay silent where the parser misread the code: parse errors, a declaration behind an unknown macro, a file-scope "expression", `(DWORD)-1` | F | 1.5.0 |
+| ✅ | C style rules narrowed to a house style: `statements` (`c-assignment-in-condition`, `c-explicit-null-comparison`), `allowExpressions` (`c-parenthesized-return`); a cast wrapped onto the next line isn't spaced | F | 1.5.0 |
 
 ## 14. Process and churn (git-aware)
 
@@ -456,6 +463,8 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Per-path rule settings: `include`, `exclude`, and `overrides` (`paths` with `enabled`, `severity`, `params`) on any rule entry | every kind of rule; project, change, and coverage findings judged by their file; layers append overrides | 1.5.0 |
 | ✅ | `customRules` run in every language; their IDs can be re-graded and scoped under `rules` | declared before, but never run | 1.5.0 |
 | ✅ | Warn about unknown keys in rule entries and their overrides, with a "did you mean" (`parameters` → `params`) | stderr; the file still loads | 1.5.0 |
+| ✅ | Honour another tool's suppression comments, such as checksrc's `!checksrc! disable`, `NOLINT`, or `noqa` (`suppressionComments`: a pattern, a scope, and a rule mapping) | wherever `bouncer:` comments apply, so baselines and saved runs agree | 1.5.0 |
+| ✅ | `customRules` entries can read only code, with strings and comments blanked (`codeOnly`) | | 1.5.0 |
 | ⬜ | FAQ on the landing page | | backlog |
 
 ## 16. Integrations

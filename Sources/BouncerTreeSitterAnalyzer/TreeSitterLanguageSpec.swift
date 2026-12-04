@@ -64,7 +64,8 @@ struct ImportCall: Sendable {
 /// that language exact-AST rules instead of heuristic ones.
 public struct TreeSitterLanguageSpec: Sendable {
     var language: SwiftTreeSitter.Language
-    var coreLanguage: BouncerCore.Language
+    /// The language this grammar's files are reported as.
+    public internal(set) var coreLanguage: BouncerCore.Language
     let functionNodeTypes: Set<String>
     let classNodeTypes: Set<String>
     let importNodeTypes: Set<String>

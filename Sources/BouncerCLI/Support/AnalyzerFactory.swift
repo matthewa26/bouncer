@@ -15,21 +15,17 @@ enum AnalyzerFactory {
         return analyzers
     }
 
-    /// Builds the tree-sitter analyzers. Objective-C files that fail to parse widely, as Objective-C++ does, C and C++
-    /// files built from macros the grammar can't read, zsh files the bash grammar can't read, PowerShell files with
-    /// more than one statement in four broken, and SQL files mostly in a dialect the SQL grammar can't read fall back
-    /// to the heuristic analyzer.
+    /// Builds the tree-sitter analyzers. A file whose tree nests too deeply to analyze in reasonable time, such as a
+    /// generated stress test, falls back to the heuristic analyzer in every language, as do Objective-C files that
+    /// fail to parse widely, as Objective-C++ does, C and C++ files built from macros the grammar can't read, zsh
+    /// files the bash grammar can't read, PowerShell files with more than one statement in four broken, and SQL files
+    /// mostly in a dialect the SQL grammar can't read.
     ///
     /// - Returns: One analyzer per tree-sitter grammar.
     private static func makeTreeSitterAnalyzers() -> [TreeSitterAnalyzer] {
-        [TreeSitterLanguageSpec.python, .go, .typescript, .javascript, .rust, .php, .groovy, .java, .bash]
-            .map { TreeSitterAnalyzer(spec: $0) }
-            + [TreeSitterAnalyzer(spec: .objc, fallback: HeuristicAnalyzer(language: .objc))]
-            + [TreeSitterAnalyzer(spec: .c, fallback: HeuristicAnalyzer(language: .c))]
-            + [TreeSitterAnalyzer(spec: .cpp, fallback: HeuristicAnalyzer(language: .cpp))]
-            + [TreeSitterAnalyzer(spec: .zsh, fallback: HeuristicAnalyzer(language: .zsh))]
-            + [TreeSitterAnalyzer(spec: .powershell, fallback: HeuristicAnalyzer(language: .powershell))]
-            + [TreeSitterAnalyzer(spec: .sql, fallback: HeuristicAnalyzer(language: .sql))]
+        [TreeSitterLanguageSpec.python, .go, .typescript, .javascript, .rust, .php, .groovy, .java, .bash, .objc, .c,
+         .cpp, .zsh, .powershell, .sql]
+            .map { TreeSitterAnalyzer(spec: $0, fallback: HeuristicAnalyzer(language: $0.coreLanguage)) }
     }
 
     /// Builds the fallback analyzer used for any unrecognized language.

@@ -166,25 +166,39 @@ final class ProgressRendererTests: XCTestCase {
         XCTAssertEqual(harness.output.count, 2)
     }
 
-    func testLiveLineShowsBarCountsPhaseFileAndClock() {
+    func testLiveStatusShowsBarCountsPhaseAndClockAboveTheFile() {
         let (renderer, harness) = renderer(.live)
         renderer.handle(.phaseStarted(.analyzeFiles, total: 4))
         renderer.handle(finished("a.swift"))
         harness.advance(.seconds(72))
         renderer.handle(.fileStarted(file("Sources/b.swift")))
         XCTAssertEqual(
-            harness.output.last, clear + "[#####---------------] 1/4 25% analyzing  Sources/b.swift  1:12"
+            harness.output.last, clear + "[#####---------------] 1/4 25% analyzing  1:12\nSources/b.swift"
         )
     }
 
-    func testLiveLineFitsTheTerminalByShorteningThePath() {
-        let (renderer, harness) = renderer(.live, width: 60)
+    func testLiveStatusRedrawsAndClearsBothLines() {
+        let (renderer, harness) = renderer(.live)
+        renderer.handle(.phaseStarted(.analyzeFiles, total: 4))
+        harness.advance(.seconds(1))
+        renderer.handle(.fileStarted(file("a.swift")))
+        harness.advance(.seconds(1))
+        renderer.handle(.fileStarted(file("b.swift")))
+        let up = "\u{1B}[1A"
+        let status = "[--------------------] 0/4 0% analyzing  0:02"
+        XCTAssertEqual(harness.output.last, clear + up + clear + status + "\nb.swift")
+        renderer.finish()
+        XCTAssertEqual(harness.output.last, clear + up + clear, "the file's line and the status line are both cleared")
+    }
+
+    func testLiveFileLineFitsTheTerminalByShorteningThePath() {
+        let (renderer, harness) = renderer(.live, width: 30)
         renderer.handle(.phaseStarted(.analyzeFiles, total: 4))
         harness.advance(.seconds(1))
         renderer.handle(.fileStarted(file("Sources/Deeply/Nested/Directory/Structure/File.swift")))
-        let line = String(harness.output.last?.dropFirst(clear.count) ?? "")
-        XCTAssertEqual(line.count, 59)
-        XCTAssertTrue(line.contains("...") && line.hasSuffix("ile.swift  0:01"), line)
+        let lines = (harness.output.last ?? "").components(separatedBy: "\n")
+        XCTAssertEqual(lines.map(\.count), [clear.count + 29, 29])
+        XCTAssertTrue(lines[1].hasPrefix("...") && lines[1].hasSuffix("File.swift"), lines[1])
     }
 
     func testLiveLineIsClearedAtFinishAndForHookOutput() {

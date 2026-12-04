@@ -38,7 +38,8 @@ public final class ProgressRenderer: @unchecked Sendable { // bouncer:disable-li
     private var state = ProgressState()
     private var lastDraw: Duration?
     private var lastLine: Duration
-    private var lineVisible = false
+    /// How many lines the live status shows: none, the status alone, or the status and the current file.
+    private var visibleRows = 0
     private var suspended = false
     private var finished = false
 
@@ -185,16 +186,16 @@ public final class ProgressRenderer: @unchecked Sendable { // bouncer:disable-li
         guard settings.style == .live, !suspended, state.phase != nil else { return }
         let time = now()
         lastDraw = time
-        let text = ProgressText.liveLine(state, elapsed: time - started, width: settings.width)
-        write(ProgressPacing.clearLine + text)
-        lineVisible = true
+        let lines = ProgressText.liveLines(state, elapsed: time - started, width: settings.width)
+        write(ProgressPacing.clearing(rows: visibleRows) + lines.joined(separator: "\n"))
+        visibleRows = lines.count
     }
 
-    /// Clears the live line, if one is showing.
+    /// Clears the live status, if it's showing, leaving the cursor where it started.
     private func clearLive() {
-        guard lineVisible else { return }
-        write(ProgressPacing.clearLine)
-        lineVisible = false
+        guard visibleRows > 0 else { return }
+        write(ProgressPacing.clearing(rows: visibleRows))
+        visibleRows = 0
     }
 
     /// Writes one whole line, prefixed with `[bouncer]` and, when verbose, the time since the run started.

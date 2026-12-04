@@ -78,12 +78,24 @@ public struct UnusedDependencyRule: ProjectRule {
     /// - Parameter files: The manifests and the files they govern.
     /// - Returns: The unused packages.
     private func npmPackages(_ files: ManifestFiles) -> [UnusedDependency] {
-        files.manifests(named: Self.npmManifest).flatMap { path -> [UnusedDependency] in
-            guard let text = files.read(path), let manifest = NPMManifest(text: text) else { return [] }
-            let imported = files.specifiers(governedBy: path, named: Self.npmManifest, everything: manifest.isWorkspace)
+        let manifests = npmManifests(files)
+        let workspaces = Set(manifests.filter(\.manifest.isWorkspace).map(\.path))
+        let governed = files.specifiers(named: Self.npmManifest, everything: workspaces)
+        return manifests.flatMap { path, manifest in
+            let imported = governed[path] ?? []
             return manifest.dependencies.filter { dependency in
                 !manifest.isExempt(dependency.name) && !imported.contains { Self.specifier($0, names: dependency.name) }
             }.map { UnusedDependency(name: $0.name, path: path, line: $0.line, message: Self.unused($0.name)) }
+        }
+    }
+
+    /// Reads each `package.json` that parses.
+    ///
+    /// - Parameter files: The manifests and the files they govern.
+    /// - Returns: Each manifest's path and contents.
+    private func npmManifests(_ files: ManifestFiles) -> [(path: String, manifest: NPMManifest)] {
+        files.manifests(named: Self.npmManifest).compactMap { path in
+            files.read(path).flatMap(NPMManifest.init(text:)).map { (path: path, manifest: $0) }
         }
     }
 
@@ -92,10 +104,11 @@ public struct UnusedDependencyRule: ProjectRule {
     /// - Parameter files: The manifests and the files they govern.
     /// - Returns: The unused modules.
     private func goModules(_ files: ManifestFiles) -> [UnusedDependency] {
-        files.manifests(named: Self.goManifest).flatMap { path -> [UnusedDependency] in
+        let governed = files.specifiers(named: Self.goManifest, everything: [])
+        return files.manifests(named: Self.goManifest).flatMap { path -> [UnusedDependency] in
             guard let text = files.read(path) else { return [] }
             let module = GoModule(path: path, text: text)
-            let imported = files.specifiers(governedBy: path, named: Self.goManifest, everything: false)
+            let imported = governed[path] ?? []
             return module.requirements.filter { requirement in
                 !imported.contains { Self.specifier($0, names: requirement.name) }
             }.map { UnusedDependency(name: $0.name, path: path, line: $0.line, message: Self.unusedModule($0.name)) }
@@ -249,23 +262,39 @@ struct ManifestFiles {
         try? String(contentsOf: RepoPath.url(path, in: repoRoot), encoding: .utf8)
     }
 
-    /// Lists the import specifiers of the files a manifest governs: those whose nearest manifest of that
-    /// name it is, or every file below it.
+    /// Lists the import specifiers of the files each manifest with a name governs: those whose nearest manifest
+    /// of that name it is, and for a manifest in `everything`, every file below it.
+    ///
+    /// Finds the nearest manifests and groups the imports by folder once for all manifests, so a repository with
+    /// thousands of them, such as a monorepo of test fixtures, isn't searched again for each one.
     ///
     /// - Parameters:
-    ///   - manifest: The manifest's path.
-    ///   - name: The manifest's file name.
-    ///   - everything: Whether every file below it counts, as for a workspace root.
-    /// - Returns: The specifiers.
-    func specifiers(governedBy manifest: String, named name: String, everything: Bool) -> Set<String> {
-        let folder = ProjectPath.directory(of: manifest)
+    ///   - name: The manifests' file name.
+    ///   - everything: The manifests that govern every file below them, as a workspace root does.
+    /// - Returns: Each manifest's path and the specifiers of the files it governs.
+    func specifiers(named name: String, everything: Set<String>) -> [String: Set<String>] {
         let nearest = NearestFiles(named: name, from: directories, repoRoot: repoRoot).byDirectory
-        let governed = index.facts.values.filter { facts in
-            let directory = ProjectPath.directory(of: facts.path)
-            let below = folder.isEmpty || directory == folder || directory.hasPrefix(folder + "/")
-            return below && (everything || nearest[directory] == manifest)
+        let byDirectory = Dictionary(grouping: index.facts.values) { ProjectPath.directory(of: $0.path) }
+        var governed: [String: Set<String>] = [:]
+        for (directory, facts) in byDirectory {
+            let imported = facts.flatMap(\.module.imports).map(\.specifier)
+            let owners = Self.workspaces(above: directory, named: name, in: everything) + [nearest[directory]]
+            for owner in Set(owners.compactMap { $0 }) { governed[owner, default: []].formUnion(imported) }
         }
-        return Set(governed.flatMap { $0.module.imports.map(\.specifier) })
+        return governed
+    }
+
+    /// Lists the workspace manifests at or above a folder.
+    ///
+    /// - Parameters:
+    ///   - directory: The repo-relative folder.
+    ///   - name: The manifests' file name.
+    ///   - workspaces: The manifests that govern every file below them.
+    /// - Returns: Their paths.
+    private static func workspaces(
+        above directory: String, named name: String, in workspaces: Set<String>
+    ) -> [String] {
+        ProjectPath.ancestors(of: directory).map { $0.isEmpty ? name : $0 + "/" + name }.filter(workspaces.contains)
     }
 }
 

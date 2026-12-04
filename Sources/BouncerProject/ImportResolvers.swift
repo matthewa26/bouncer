@@ -88,6 +88,15 @@ enum ProjectPath {
         path.split(separator: "/").dropLast().joined(separator: "/")
     }
 
+    /// A folder and every folder above it, ending with the root as `""`.
+    ///
+    /// - Parameter directory: A repo-relative folder.
+    /// - Returns: The folders, deepest first.
+    static func ancestors(of directory: String) -> [String] {
+        let parts = directory.split(separator: "/")
+        return (0...parts.count).reversed().map { parts.prefix($0).joined(separator: "/") }
+    }
+
     /// Joins and normalizes path components, resolving `.` and `..`.
     ///
     /// - Parameters:

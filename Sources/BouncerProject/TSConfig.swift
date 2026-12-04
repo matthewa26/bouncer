@@ -134,11 +134,8 @@ struct NearestFiles: Sendable {
     ///   - repoRoot: The repository root.
     /// - Returns: Every matching file's repo-relative path.
     static func all(named name: String, above directories: Set<String>, repoRoot: URL) -> Set<String> {
-        let ancestors = directories.flatMap { directory in
-            let parts = directory.split(separator: "/")
-            return (0...parts.count).map { parts.prefix($0).joined(separator: "/") }
-        }
-        return Set(Set(ancestors).compactMap { exists(name, in: $0, repoRoot: repoRoot) })
+        let ancestors = Set(directories.flatMap(ProjectPath.ancestors(of:)))
+        return Set(ancestors.compactMap { exists(name, in: $0, repoRoot: repoRoot) })
     }
 
     /// Finds the nearest file at or above one folder, memoizing every folder visited.

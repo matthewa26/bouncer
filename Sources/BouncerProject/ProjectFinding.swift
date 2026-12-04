@@ -28,7 +28,7 @@ enum ProjectFinding {
     /// - Returns: The path and line, or `nil` for a node with no files.
     static func location(of node: String, in index: ProjectIndex) -> (path: String, line: Int)? {
         guard let path = index.filesOfNode[node]?.first else { return nil }
-        let line = index.edges.filter { $0.file == path }.map(\.line).min() ?? 1
+        let line = index.firstImportLine[path] ?? 1
         return (path, line)
     }
 

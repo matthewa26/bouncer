@@ -306,6 +306,7 @@ public struct AnalysisEngine: Sendable {
     ///   - file: The file the finding came from, used to read the offending line.
     /// - Returns: Whether the baseline already accepts this finding.
     private func isBaselined(_ finding: Finding, in file: SourceFile) -> Bool {
+        guard !baseline.fingerprints.isEmpty else { return false }
         let path = relativePath(of: finding.filePath)
         let line = lineContent(at: finding.line, in: file)
         let fingerprint = Baseline.fingerprint(ruleID: finding.ruleID, relativePath: path, lineContent: line)

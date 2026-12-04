@@ -44,7 +44,7 @@ private struct LineLimit {
     /// - Parameter parameters: The rule's parameters.
     init(_ parameters: RuleParameters) {
         maxLength = parameters.int("maxLength", default: Self.defaultMaxLength)
-        ignored = parameters.stringList("ignorePatterns", default: []).compactMap(Self.compiled)
+        ignored = parameters.stringList("ignorePatterns", default: []).compactMap(TextMatching.configuredRegex)
     }
 
     /// Reports whether a line runs past the limit and no ignore pattern matches it.
@@ -53,17 +53,5 @@ private struct LineLimit {
     /// - Returns: Whether it's too long.
     func isExceeded(by line: Substring) -> Bool {
         line.count > maxLength && !ignored.contains { TextMatching.matches($0, line) }
-    }
-
-    /// Compiles one of `ignorePatterns`.
-    ///
-    /// - Parameter pattern: The regular expression.
-    /// - Returns: The compiled expression, or `nil` when it doesn't compile, so it's ignored.
-    private static func compiled(_ pattern: String) -> NSRegularExpression? {
-        do {
-            return try NSRegularExpression(pattern: pattern)
-        } catch {
-            return nil
-        }
     }
 }

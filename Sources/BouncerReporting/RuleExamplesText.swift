@@ -387,6 +387,19 @@ struct order *order_new(void)
 }
 ```
 
+### `ticket-reference`
+
+```typescript before
+// With "patterns": ["\\bPAY-[0-9]+\\b"]
+// PAY-412: round before converting, or totals drift by a cent
+const total = toCents(round(order.subtotal));
+```
+
+```typescript after
+// Round before converting, or totals drift by a cent
+const total = toCents(round(order.subtotal));
+```
+
 ### `path-traversal`
 
 ```typescript before

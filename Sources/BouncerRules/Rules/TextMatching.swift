@@ -17,6 +17,19 @@ enum TextMatching {
         }
     }
 
+    /// Compiles a pattern a `.bouncer` parameter gives; one that doesn't compile is the user's to fix, so it's
+    /// ignored rather than asserted.
+    ///
+    /// - Parameter pattern: The regular expression.
+    /// - Returns: The compiled expression, or `nil` if it doesn't compile.
+    static func configuredRegex(_ pattern: String) -> NSRegularExpression? {
+        do {
+            return try NSRegularExpression(pattern: pattern)
+        } catch {
+            return nil
+        }
+    }
+
     /// Reports whether a regex matches anywhere in some text.
     ///
     /// - Parameters:

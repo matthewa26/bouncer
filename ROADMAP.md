@@ -166,6 +166,7 @@ The **Scope** column says what analysis a check needs:
 | ✅ | Forbidden imports per path (custom allow/deny list) (`forbidden-import`) | F | 1.0.0 |
 | ✅ | Banned function calls with a configured replacement, in any language (`banned-function`, opt-in; `functions`, `languages`) | F | 1.5.0 |
 | ✅ | Banned functions allowed in the `#define` that wraps them (`banned-function` `allowInMacros`) | F | 1.5.0 |
+| ✅ | Ticket IDs from an issue tracker, in configured formats such as Jira keys (`ticket-reference`, opt-in; `patterns`) | F | 1.5.0 |
 | ✅ | Hub modules (`hub-module`) | X | 1.0.0 |
 | ✅ | Unused dependencies in the package manifest (`unused-dependency`: SwiftPM, package.json, go.mod; not Python) | X | 1.0.0 |
 | ✅ | Public API surface growth (new public symbols in a diff) (opt-in `public-api-growth`, in `check`) | X + git | 1.0.0 |

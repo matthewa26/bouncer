@@ -13,7 +13,7 @@ jobs:
   macos:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: swift --version
       - run: swift build
       - run: swift test
@@ -22,15 +22,15 @@ jobs:
     runs-on: ubuntu-24.04
     container: swift:6.4.2-noble
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: swift build
       - run: swift test
 
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: compnerd/gha-setup-swift@main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main 2026-10-29 (v0.5.1 + Windows fixes)
         with:
           swift-version: swift-6.4.2-release
           swift-build: 6.4.2-RELEASE
@@ -40,7 +40,7 @@ jobs:
   roadmap:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sh Scripts/check-roadmap.sh
 
   # Runs install.ps1 against fake release assets served from file:// URLs, so the installer's
@@ -57,7 +57,7 @@ jobs:
           - { runner: windows-latest, shell: powershell }
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test the installer under sh
         if: matrix.shell == 'sh'
         run: sh Scripts/test-installer.sh

@@ -29,14 +29,14 @@ jobs:
   notes:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sh Scripts/check-release-notes.sh "${GITHUB_REF_NAME#v}"
 
   macos:
     needs: notes
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stamp the version
         run: sh Scripts/generate-version.sh "${GITHUB_REF_NAME#v}"
       - run: swift build -c release --arch arm64 --arch x86_64
@@ -49,7 +49,7 @@ jobs:
           sh Scripts/generate-manual.sh man
           cp "$bin" man/bouncer
           tar -czf dist/bouncer-macos-universal.tar.gz -C man bouncer bouncer.1
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bouncer-macos-universal
           path: dist/*
@@ -60,7 +60,7 @@ jobs:
     # Job containers can't read env, so this tag repeats SWIFT_VERSION; keep them in sync.
     container: swift:6.4.2-noble
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the Static Linux SDK
         run: |
           release="swift-${SWIFT_VERSION}-RELEASE"
@@ -83,7 +83,7 @@ jobs:
             tar -czf "dist/bouncer-linux-${pair##*:}.tar.gz" -C "$bin" bouncer bouncer.1
           done
           "$(swift build -c release --swift-sdk x86_64-swift-linux-musl --show-bin-path)/bouncer" --version
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bouncer-linux
           path: dist/*
@@ -92,8 +92,8 @@ jobs:
     needs: notes
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: compnerd/gha-setup-swift@main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main 2026-10-29 (v0.5.1 + Windows fixes)
         with:
           swift-version: swift-${{ env.SWIFT_VERSION }}-release
           swift-build: ${{ env.SWIFT_VERSION }}-RELEASE
@@ -103,7 +103,7 @@ jobs:
       - name: Build and package with the Swift runtime
         shell: pwsh
         run: ./Scripts/package-windows.ps1 -Output dist/bouncer-windows-x86_64.zip
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bouncer-windows-x86_64
           path: dist/*
@@ -114,11 +114,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: source
       - name: Build the SwiftPM artifact bundle
@@ -135,7 +135,7 @@ jobs:
         run: sha256sum bouncer-* bouncer.artifactbundle.zip > SHA256SUMS && cat SHA256SUMS
       - name: Name the release notes file
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: dist/*
           body_path: source/ReleaseNotes/${{ env.VERSION }}.md
@@ -150,7 +150,7 @@ jobs:
       TAP: ${{ github.repository_owner }}/homebrew-tap
       TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: source
       - name: Write the formula

@@ -83,7 +83,8 @@ struct MavenDocument {
         let ranges = comment?.matches(in: contents, range: NSRange(contents.startIndex..., in: contents)) ?? []
         for match in ranges.reversed() {
             guard let range = Range(match.range, in: text) else { continue }
-            text.replaceSubrange(range, with: String(text[range].map { $0 == "\n" ? "\n" : " " }))
+            let blanked: [Character] = text[range].map { $0 == "\n" ? "\n" : " " }
+            text.replaceSubrange(range, with: String(blanked))
         }
         return text
     }

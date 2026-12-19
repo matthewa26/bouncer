@@ -62,6 +62,25 @@ final class AnalysisEngineTests: XCTestCase {
         XCTAssertEqual(try engine.run().findings.map(\.filePath.lastPathComponent), ["b.swift"])
     }
 
+    func testDropsFindingsAnotherToolsCommentSuppresses() throws {
+        let repoRoot = URL(fileURLWithPath: "/repo")
+        let suppressed = repoRoot.appendingPathComponent("a.swift")
+        let kept = repoRoot.appendingPathComponent("b.swift")
+        var engine = AnalysisEngine(
+            fileProvider: FakeFileProvider(files: [suppressed, kept]),
+            contentsProvider: FakeContentsProvider(contents: [
+                suppressed: "let x = 1 // lint:ignore FAKE\n", kept: "let x = 1 // lint:ignore OTHER\n"
+            ]),
+            knownAnalyzers: [.swift: FixedFindingAnalyzer(supportedLanguage: .swift, line: 1)],
+            fallbackAnalyzer: FixedFindingAnalyzer(supportedLanguage: .other(""), line: 1),
+            context: AnalysisContext(repoRoot: repoRoot, ruleSettings: [:])
+        )
+        engine.suppressionSyntaxes = [
+            SuppressionSyntax(pattern: "lint:ignore (?<rule>\\w+)", rules: ["FAKE": "fake-rule"])
+        ]
+        XCTAssertEqual(try engine.run().findings.map(\.filePath.lastPathComponent), ["b.swift"])
+    }
+
     func testFiltersOutFindingsAlreadyInTheBaseline() throws {
         let repoRoot = URL(fileURLWithPath: "/repo")
         let fileURL = repoRoot.appendingPathComponent("a.swift")

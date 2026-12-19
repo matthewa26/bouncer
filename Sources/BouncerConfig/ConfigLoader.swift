@@ -19,12 +19,17 @@ public struct ConfigLayers: Sendable, Equatable {
 /// `~/.bouncer-profiles/<name>.json`, then a bundled preset; an unknown name is an error.
 public struct ConfigLoader {
     private let fileManager: FileManager
+    /// Receives each warning about a file it reads, such as an unknown key in a rule entry.
+    private let warn: (String) -> Void
 
     /// Creates a config loader.
     ///
-    /// - Parameter fileManager: The file manager to read config files with.
-    public init(fileManager: FileManager = .default) {
+    /// - Parameters:
+    ///   - fileManager: The file manager to read config files with.
+    ///   - warn: Receives each warning about a file it reads; standard error by default.
+    public init(fileManager: FileManager = .default, warn: @escaping (String) -> Void = ConfigWarnings.standardError) {
         self.fileManager = fileManager
+        self.warn = warn
     }
 
     /// Loads and merges every config layer, in increasing precedence order.
@@ -84,16 +89,22 @@ public struct ConfigLoader {
         cli ?? files.lazy.compactMap(\.profile).first
     }
 
-    /// Reads and decodes a `.bouncer` file, if it exists, without applying its profile.
+    /// Reads and decodes a `.bouncer` file, if it exists, without applying its profile, warning about any unknown
+    /// key in its rule entries.
     ///
     /// - Parameter path: The file's location.
     /// - Returns: The decoded config, or `BouncerConfig.empty` if the file doesn't exist.
-    /// - Throws: If the file exists but isn't valid JSON, or `ConfigError` if a setting is out of range.
+    /// - Throws: If the file exists but isn't valid JSON, or `ConfigError` if a setting is out of range or a pattern
+    ///   doesn't compile.
     public func read(_ path: URL) throws -> BouncerConfig {
         guard fileManager.fileExists(atPath: path.path) else { return .empty }
         let data = try Data(contentsOf: path)
         let config = try JSONDecoder().decode(BouncerConfig.self, from: data)
+        RuleEntryKeys.warnings(in: data, file: path.path).forEach(warn)
         if let jobs = config.jobs, jobs < 1 { throw ConfigError.invalidJobs(path: path.path, value: jobs) }
+        if let invalid = config.suppressionComments?.first(where: { !$0.isValid }) {
+            throw ConfigError.invalidSuppressionPattern(path: path.path, pattern: invalid.pattern)
+        }
         return config
     }
 

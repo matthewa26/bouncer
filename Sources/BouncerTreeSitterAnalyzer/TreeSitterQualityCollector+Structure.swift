@@ -32,9 +32,59 @@ extension TreeSitterQualityCollector {
     /// - Returns: Its graph entry.
     private func graphMethod(_ method: (name: String, node: Node), fields: Set<String>) -> CohesionGraph.Method {
         CohesionGraph.Method(
-            name: method.name, references: thisReferences(in: method.node),
+            name: method.name, references: memberReferences(in: method.node, fields: fields),
             delegate: delegate(of: method, fields: fields)
         )
+    }
+
+    /// Collects the fields a method reaches: through `this`, and by bare name in a language that allows it; and the
+    /// methods it calls on its own object, in a language whose calls name their method in a field of their own.
+    ///
+    /// - Parameters:
+    ///   - node: The method node.
+    ///   - fields: The class's field names.
+    /// - Returns: The fields and methods it references.
+    private func memberReferences(in node: Node, fields: Set<String>) -> Set<String> {
+        let reached = thisReferences(in: node).union(selfCalls(in: node))
+        guard quality.cohesion?.reachesBareFields == true else { return reached }
+        return reached.union(identifierNames(in: node).intersection(fields))
+    }
+
+    /// Lists the methods a subtree calls on its own object, bare (`helper()`) or through the receiver
+    /// (`this.helper()`), for a language whose `CohesionSpec.selfCallNodeType` names such calls.
+    ///
+    /// - Parameter node: The subtree's root.
+    /// - Returns: The called methods' names.
+    private func selfCalls(in node: Node) -> Set<String> {
+        guard let cohesion = quality.cohesion, cohesion.selfCallNodeType != nil else { return [] }
+        var names: Set<String> = []
+        TreeWalk.forEach(node) { candidate in
+            if let name = selfCallName(candidate, cohesion: cohesion) { names.insert(name) }
+        }
+        return names
+    }
+
+    /// Names the method a call reaches on its own object: a bare call, or one through the receiver.
+    ///
+    /// - Parameters:
+    ///   - node: A node.
+    ///   - cohesion: The language's cohesion node types.
+    /// - Returns: The called method's name, or `nil` if the node isn't such a call.
+    private func selfCallName(_ node: Node, cohesion: CohesionSpec) -> String? {
+        guard node.nodeType == cohesion.selfCallNodeType else { return nil }
+        let receiver = node.child(byFieldName: cohesion.objectField).flatMap(text)
+        guard receiver == nil || receiver == cohesion.receiverText else { return nil }
+        return node.child(byFieldName: "name").flatMap(text)
+    }
+
+    /// Lists the text of every identifier in a subtree.
+    ///
+    /// - Parameter node: The subtree's root.
+    /// - Returns: The identifiers' names.
+    private func identifierNames(in node: Node) -> Set<String> {
+        var names: Set<String> = node.nodeType == "identifier" ? Set(text(node).map { [$0] } ?? []) : []
+        for child in namedChildren(of: node) { names.formUnion(identifierNames(in: child)) }
+        return names
     }
 
     /// Lists the names of the fields a class body declares, leaving out fields that hold functions.
@@ -43,14 +93,27 @@ extension TreeSitterQualityCollector {
     /// - Returns: The field names.
     private func declaredFields(_ members: [Node]) -> Set<String> {
         Set(members.flatMap { member -> [String] in
-            let value = member.child(byFieldName: "value")?.nodeType ?? ""
+            if let names = spec.cDeclarations?.fieldNames(of: member, text: text) { return names }
             guard let cohesion = quality.cohesion, let field = cohesion.fieldNameFields[member.nodeType ?? ""],
-                  !spec.functionNodeTypes.contains(value) else { return [] }
+                  !holdsFunction(member) else { return [] }
             let holders = cohesion.fieldElementNodeType.map { element in
                 namedChildren(of: member).filter { $0.nodeType == element }
             } ?? [member]
-            return holders.compactMap { $0.child(byFieldName: field).flatMap(text) }.map(withoutSigil)
+            return holders.compactMap { fieldName(of: $0, field: field, cohesion: cohesion) }.map(withoutSigil)
         })
+    }
+
+    /// Reads a declared field's name: its name field, or the child holding it for a grammar without one.
+    ///
+    /// - Parameters:
+    ///   - holder: The field declaration, or one of its elements.
+    ///   - field: The name field.
+    ///   - cohesion: The language's cohesion node types.
+    /// - Returns: The name, or `nil`.
+    private func fieldName(of holder: Node, field: String, cohesion: CohesionSpec) -> String? {
+        let node = holder.child(byFieldName: field)
+            ?? cohesion.fieldNameNodeType.flatMap { type in namedChildren(of: holder).first { $0.nodeType == type } }
+        return node.flatMap(text)
     }
 
     /// Drops the sigil a declared field's name starts with, as PHP's `$count` is `count` in `$this->count`.
@@ -68,10 +131,10 @@ extension TreeSitterQualityCollector {
     /// - Returns: The function node, or `nil` for any other member.
     func functionDefinition(_ member: Node) -> Node? {
         let type = member.nodeType ?? ""
-        if spec.functionNodeTypes.contains(type) { return member }
+        if spec.isFunction(member, text: text) { return member }
         if type == "decorated_definition" { return member.child(byFieldName: "definition").flatMap(functionDefinition) }
         let value = member.child(byFieldName: "value")
-        return spec.functionNodeTypes.contains(value?.nodeType ?? "") ? value : nil
+        return value.map { spec.isFunction($0, text: text) } == true ? value : nil
     }
 
     /// Reports whether a class isn't exported or abstract and declares no superclass, decorator, or type

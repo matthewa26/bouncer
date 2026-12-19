@@ -29,6 +29,41 @@ final class HygieneAndPatternRulesTests: XCTestCase {
         XCTAssertFalse(ids("package main\n\tb\n\tc\n", .go).contains("mixed-indentation"))
     }
 
+    func testABatchFileMayUseCrlf() {
+        XCTAssertFalse(ids("@echo off\r\nexit /b 0\r\n", .other("bat"), path: "/repo/build.bat")
+            .contains("crlf-line-endings"))
+        XCTAssertTrue(ids("echo off\r\n", .bash, path: "/repo/build.sh").contains("crlf-line-endings"))
+    }
+
+    func testAMakefilesTabIndentedRecipesDontCountAsMixedIndentation() {
+        let makefile = "all: tool\n\tcc -o tool main.c \\\n\t  util.c\nifdef DEBUG\n  CFLAGS += -g\nendif\n"
+        XCTAssertFalse(ids(makefile, .other("am"), path: "/repo/lib/Makefile.am").contains("mixed-indentation"))
+        XCTAssertTrue(ids(makefile, .other("txt"), path: "/repo/lib/notes.txt").contains("mixed-indentation"))
+    }
+
+    func testLongLinesSkipsALineAnIgnorePatternMatches() {
+        let code = "/* see https://example.com/a/very/long/link/to/the/spec */\nint widget_count_total;\n"
+        let found = RuleTestSupport.findings(code, .c, rule: "long-lines", path: "/repo/a.c", enabling: true,
+                                             parameters: ["maxLength": .int(20)]).map(\.line)
+        XCTAssertEqual(found, [1, 2])
+        let ignoring = RuleTestSupport.findings(
+            code, .c, rule: "long-lines", path: "/repo/a.c", enabling: true,
+            parameters: ["maxLength": .int(20), "ignorePatterns": .stringList([" https://", "("])]
+        )
+        XCTAssertEqual(ignoring.map(\.line), [2])
+    }
+
+    func testACodeOnlyPatternRuleSkipsCommentsAndStrings() throws {
+        let code = "/* writes to stderr */\nputs(\"stderr\");\nFILE *out = stderr;\n"
+        let file = SourceFile(path: URL(fileURLWithPath: "/repo/a.c"), language: .c, contents: code)
+        let spec = PatternRuleSpec(id: "no-stderr", pattern: "\\bstderr\\b", message: "m")
+        let codeOnly = PatternRuleSpec(id: "no-stderr", pattern: "\\bstderr\\b", message: "m", codeOnly: true)
+        let every = try XCTUnwrap(PatternRule(spec: spec)).evaluate(file: file, context: context)
+        XCTAssertEqual(every.map(\.line), [1, 2, 3])
+        let inCode = try XCTUnwrap(PatternRule(spec: codeOnly)).evaluate(file: file, context: context)
+        XCTAssertEqual(inCode.map(\.line), [3])
+    }
+
     func testFlagsEachRunOfTooManyBlankLines() {
         let found = ids("a\n\n\n\nb\n\n\nc\n", .swift).filter { $0 == "consecutive-blank-lines" }
         XCTAssertEqual(found.count, 1)

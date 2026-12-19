@@ -95,9 +95,13 @@ struct RuleExplanationWriter {
         return "Configure in .bouncer \"rules\": \(toggle); \"severity\": \"error\" sets its level\(tuning)."
     }
 
-    /// How to silence one finding with a comment.
-    private var suppression: String {
-        "Suppress one finding: // bouncer:disable-line \(ruleID) -- reason (on its line; disable-next-line "
+    /// The catalog section of the rules that check commit messages, which have no comments to suppress them with.
+    private static let commitMessageSection = "Commit messages"
+
+    /// How to silence one finding with a comment, or `nil` for a commit-message rule.
+    private var suppression: String? {
+        guard !rows.allSatisfy({ $0.section == Self.commitMessageSection }) else { return nil }
+        return "Suppress one finding: // bouncer:disable-line \(ruleID) -- reason (on its line; disable-next-line "
             + "for the line below; any comment marker: //, #, --)."
     }
 }

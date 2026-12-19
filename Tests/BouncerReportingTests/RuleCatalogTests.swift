@@ -147,6 +147,20 @@ final class RuleCatalogTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: "\n- ").count, 2, "Exactly one documenting row")
     }
 
+    func testCommitMessageRulesHaveNoInlineSuppression() throws {
+        let ids = ["commit-subject-format", "commit-subject-length", "commit-subject-period", "commit-imperative-mood",
+                   "commit-blank-line", "commit-body-wrap", "commit-trailers", "commit-email"]
+        for id in ids {
+            let text = try text(id)
+            XCTAssertTrue(text.hasPrefix("\(id) (rule catalog: Commit messages)"), text)
+            XCTAssertFalse(text.contains("disable-line"), text)
+        }
+        let blankLine = try text("commit-blank-line")
+        XCTAssertTrue(blankLine.contains(#"{"commit-blank-line": {"enabled": false}} turns it off"#), blankLine)
+        XCTAssertTrue(try text("commit-email").contains(#"{"commit-email": {"enabled": true}} turns it on"#))
+        XCTAssertTrue(try text("commit-body-wrap").contains(#""params": {"maxLength": 72}"#))
+    }
+
     func testSummariesListEveryRuleOnceWithItsFirstSectionAndSeverity() throws {
         let summaries = RuleCatalog.summaries
         XCTAssertEqual(summaries.map(\.id).sorted(), RuleCatalog.ruleIDs)

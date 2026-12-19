@@ -29,13 +29,21 @@ struct CDeclarationSpec: Sendable { // bouncer:disable-line lack-of-cohesion -- 
     /// The share of declarations that may fail to parse before the file goes to the fallback analyzer, or
     /// `nil` to always analyze the tree.
     var maxErrorShare: Double?
+    /// What C++ adds: reference and qualified declarators, lambdas, constructors, and methods declared as fields.
+    var cPlusPlus = CPlusPlusDeclarators()
+    /// Type node types that declare a value type (a struct, union, or enum) rather than a class.
+    var valueTypeNodeTypes: Set<String> = []
+    /// What counts as a declaration when measuring how much of a file failed to parse, for C and C++.
+    var parseUnits = ParseUnitSpec()
 
-    /// Reads a function's or method's body: its first child of the body block type.
+    /// Reads a function's or method's body: its first child of the body block type. A block is never a function
+    /// with a body of its own, even where a language's roles measure one as a function.
     ///
     /// - Parameter node: The function or method node.
     /// - Returns: The body, or `nil` for a declaration without one.
     func body(of node: Node) -> Node? {
-        TreeWalk.namedChildren(node).first { $0.nodeType == bodyNodeType }
+        guard node.nodeType != bodyNodeType else { return nil }
+        return TreeWalk.namedChildren(node).first { $0.nodeType == bodyNodeType }
     }
 
     /// Names a function or method: a selector such as `foo:bar:`, or the identifier inside a C declarator.
@@ -46,7 +54,8 @@ struct CDeclarationSpec: Sendable { // bouncer:disable-line lack-of-cohesion -- 
     /// - Returns: The name, or `nil` if none can be read.
     func name(of node: Node, text: (Node) -> String?) -> String? {
         guard selectorMethodNodeTypes.contains(node.nodeType ?? "") else {
-            return innermostDeclarator(of: node).flatMap(text)
+            guard !cPlusPlus.anonymousFunctionNodeTypes.contains(node.nodeType ?? "") else { return nil }
+            return innermostDeclarator(of: node).flatMap { declaredName($0, in: node, text: text) }
         }
         let parts = TreeWalk.namedChildren(node).compactMap { child -> String? in
             if child.nodeType == selectorParameterNodeType { return ":" }
@@ -67,7 +76,7 @@ struct CDeclarationSpec: Sendable { // bouncer:disable-line lack-of-cohesion -- 
         guard node.child(byFieldName: declaratorField) != nil else { return nil }
         var current = node.child(byFieldName: declaratorField)
         while let declarator = current, declarator.child(byFieldName: "parameters") == nil {
-            current = declarator.child(byFieldName: declaratorField)
+            current = innerDeclarator(of: declarator)
         }
         return current?.child(byFieldName: "parameters").map(TreeWalk.namedChildren) ?? []
     }
@@ -96,6 +105,17 @@ struct CDeclarationSpec: Sendable { // bouncer:disable-line lack-of-cohesion -- 
         }.filter { memberTypes.contains($0.nodeType ?? "") }
     }
 
+    /// Reports whether a type member is a method: a method node, or in C++ a field declaring a function.
+    ///
+    /// - Parameter member: One of `members(of:)`.
+    /// - Returns: Whether it's a method.
+    func isMethod(_ member: Node) -> Bool {
+        let type = member.nodeType ?? ""
+        if methodMemberNodeTypes.contains(type) { return true }
+        guard cPlusPlus.declaresMethodsAsFields, fieldMemberNodeTypes.contains(type) else { return false }
+        return functionDeclarator(of: member) != nil
+    }
+
     /// Reports whether a C function is declared `static`, so only its own file can call it.
     ///
     /// - Parameters:
@@ -108,15 +128,38 @@ struct CDeclarationSpec: Sendable { // bouncer:disable-line lack-of-cohesion -- 
         }
     }
 
+    /// Finds the function declarator among a declaration's nested declarators, as in `int *f(int a)`.
+    ///
+    /// - Parameter node: The declaration.
+    /// - Returns: The `function_declarator`, or `nil` if the declaration doesn't declare a function.
+    func functionDeclarator(of node: Node) -> Node? {
+        var current = node.child(byFieldName: declaratorField)
+        while let declarator = current, declarator.nodeType != "function_declarator" {
+            current = innerDeclarator(of: declarator)
+        }
+        return current
+    }
+
     /// Follows a declaration's nested declarators to the identifier they declare.
     ///
     /// - Parameter node: The declaration.
     /// - Returns: The innermost declarator, or `nil` without one.
-    private func innermostDeclarator(of node: Node) -> Node? {
+    func innermostDeclarator(of node: Node) -> Node? {
         var current = node.child(byFieldName: declaratorField)
-        while let declarator = current, let inner = declarator.child(byFieldName: declaratorField) {
+        while let declarator = current, let inner = innerDeclarator(of: declarator) {
             current = inner
         }
         return current
+    }
+
+    /// Reads the declarator one declarator wraps: its `declarator` field, or a reference declarator's plain child.
+    ///
+    /// - Parameter declarator: The declarator.
+    /// - Returns: The declarator inside it, or `nil` if it's the innermost.
+    func innerDeclarator(of declarator: Node) -> Node? {
+        guard !cPlusPlus.terminalDeclaratorNodeTypes.contains(declarator.nodeType ?? "") else { return nil }
+        if let inner = declarator.child(byFieldName: declaratorField) { return inner }
+        guard cPlusPlus.unfieldedDeclaratorNodeTypes.contains(declarator.nodeType ?? "") else { return nil }
+        return TreeWalk.namedChildren(declarator).first
     }
 }

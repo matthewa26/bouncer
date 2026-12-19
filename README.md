@@ -1,6 +1,6 @@
 # Bouncer
 
-Bouncer is a configurable coding-standards and code-smell checker for codebases in any language. It analyzes TypeScript (including TSX), JavaScript (including JSX), Swift, Objective-C, Rust, PHP, Python, and Go with real parse trees, and everything else heuristically (dedicated support for zsh, bash, PowerShell, C, C++, Java, and SQL, and a best-effort pass for any other language), all through the same dependency-injected rule engine. It runs as a Husky pre-commit hook, as an ad-hoc audit of any codebase, and as a self-check a coding agent can run after every edit.
+Bouncer is a configurable coding-standards and code-smell checker for codebases in any language. It analyzes TypeScript (including TSX), JavaScript (including JSX), Swift, Objective-C, Rust, PHP, Groovy, Java, C, C++, bash, zsh, PowerShell, SQL, Python, and Go with real parse trees, and gives any other language a best-effort heuristic pass, all through the same dependency-injected rule engine. It runs as a Husky pre-commit hook, as an ad-hoc audit of any codebase, and as a self-check a coding agent can run after every edit.
 
 Full documentation, including the config reference and rule catalog, is at [matthewa26.github.io/bouncer](https://matthewa26.github.io/bouncer/).
 
@@ -53,6 +53,9 @@ bouncer profile create strict          # save a named profile, then pick it with
 bouncer profile set-default strict     # use a profile by default in this repo
 bouncer configure --set coverage.threshold=90
 bouncer configure --husky              # wire 'bouncer check' into .husky/pre-commit
+bouncer configure --commit-msg         # install a commit-msg hook running 'bouncer commit-msg'
+bouncer commit-msg .git/COMMIT_EDITMSG # check a commit message against the commit-* rules (- reads stdin)
+bouncer commit-msg --range main..HEAD  # check every commit message on a branch, for CI
 bouncer baseline update                # accept every current finding, so only new ones are flagged
 bouncer rules                          # list every rule; bouncer rules long-function explains one
 bouncer xcode install                  # add a Bouncer build phase to an Xcode project (macOS)
@@ -74,6 +77,10 @@ bouncer check
 
 A non-zero exit blocks the commit. `bouncer configure --husky` adds this line for you.
 
+### Commit messages
+
+`bouncer commit-msg` checks a commit message against the `commit-*` rules: a subject format such as `area: description`, subject length, no trailing period, the imperative mood, a blank second line, body wrapping, allowed and forbidden trailers, and email addresses. They're configured in `.bouncer` like any rule, and all but `commit-blank-line` are off until enabled. `bouncer configure --commit-msg` installs a `commit-msg` hook (in `.husky/commit-msg` when Husky is set up, else in git's hooks directory, never replacing a hook that's already there), and `--range` checks existing commits in CI.
+
 ### Configuration
 
 Settings live in a JSON `.bouncer` file: `~/.bouncer` for global defaults, `<repo>/.bouncer` for per-repo overrides. Repo settings win over global ones field-by-field; `hooks` is the one section that's additive instead - a global hook and a repo hook both run.
@@ -84,7 +91,9 @@ Settings live in a JSON `.bouncer` file: `~/.bouncer` for global defaults, `<rep
   "coverage": { "enabled": true, "format": "auto", "reportPath": "coverage/lcov.info", "threshold": 80 },
   "rules": {
     "long-function": { "severity": "warning", "params": { "maxLines": 40 } },
-    "missing-documentation": { "params": { "scope": "public" } }
+    "missing-documentation": { "params": { "scope": "public" } },
+    "insecure-http-url": { "exclude": ["tests/**", "docs/**"] },
+    "magic-number": { "overrides": [{ "paths": ["tests/**"], "severity": "info" }] }
   },
   "customRules": [
     { "id": "no-print-statements", "type": "pattern", "pattern": "\\bprint\\(", "message": "Use a logger instead of print.", "severity": "warning" }
@@ -95,7 +104,7 @@ Settings live in a JSON `.bouncer` file: `~/.bouncer` for global defaults, `<rep
 }
 ```
 
-Every built-in rule can be enabled, disabled, re-severitied, and parameterized this way. Project rules, which look across files (such as `import-cycle`), cache each file's imports in `.bouncer-cache/` at the repo root; add it to your `.gitignore`. `review` also saves its result there (`last-run.json`), so the next `review` analyzes only the files that changed since; `--full` forces a fresh run, and `"output": { "saveRun": false }` or `--no-save-run` turns saving off. `--profile kirby` applies a strict, opinionated preset as the base layer beneath your own config (see below).
+Every built-in rule can be enabled, disabled, re-severitied, and parameterized this way, and scoped by path: `include` and `exclude` globs decide which files a rule runs in, and `overrides` change its severity, parameters, or `enabled` in the files their `paths` match (see [Configuration](Sources/BouncerCore/BouncerCore.docc/Articles/Configuration.md)). Project rules, which look across files (such as `import-cycle`), cache each file's imports in `.bouncer-cache/` at the repo root; add it to your `.gitignore`. `review` also saves its result there (`last-run.json`), so the next `review` analyzes only the files that changed since; `--full` forces a fresh run, and `"output": { "saveRun": false }` or `--no-save-run` turns saving off. `--profile kirby` applies a strict, opinionated preset as the base layer beneath your own config (see below).
 
 Profiles are named presets in the same format. Keep your own in `~/.bouncer-profiles/<name>.json`, or share one with your team by committing it to `<repo>/.bouncer-profiles/<name>.json`. Select one with `--profile <name>` or `"profile": "<name>"` in `.bouncer`; `bouncer profile list` shows what's available and which is the default. Profiles can't declare hooks, which belong in `.bouncer` behind the trust prompt.
 

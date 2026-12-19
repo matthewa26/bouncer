@@ -114,7 +114,7 @@ function Stop-Install([string]$Message) {
 
 # Picks the release asset for this machine; on Windows that's always the x86_64 zip for now.
 function Get-AssetName {
-    if ($PSVersionTable.PSVersion.Major -ge 6 -and -not $IsWindows) {
+    if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) {
         Stop-Install 'on macOS and Linux, run this installer with sh instead: curl -fsSL <url> | sh'
     }
     $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }

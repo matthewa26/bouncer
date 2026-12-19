@@ -27,7 +27,8 @@ extension TreeSitterQualityCollector {
         let spec = quality.statements
         guard spec.blockNodeTypes.contains(type) else { return nil }
         let children = (0..<node.namedChildCount).compactMap { node.namedChild(at: $0) }
-        guard let jump = children.firstIndex(where: { spec.jumpNodeTypes.contains(statementType(of: $0)) }) else {
+        let jumps = children.map { spec.jumpNodeTypes.contains(statementType(of: $0)) || isJumpCall($0) }
+        guard let jump = jumps.firstIndex(of: true) else {
             return nil
         }
         return children[(jump + 1)...].first { !spec.hoistedNodeTypes.contains($0.nodeType ?? "") }
@@ -61,19 +62,21 @@ extension TreeSitterQualityCollector {
     /// - Returns: Whether an enclosing ternary exists before a function boundary.
     private func hasTernaryAncestor(_ node: Node) -> Bool {
         var current = node.parent
-        while let parent = current, let type = parent.nodeType, !spec.functionNodeTypes.contains(type) {
+        while let parent = current, let type = parent.nodeType, !spec.isFunction(parent, text: text) {
             if type == quality.complexity.ternaryNodeType { return true }
             current = parent.parent
         }
         return false
     }
 
-    /// Finds a `catch` clause's body: its `body` field, or else its first block child, as in Python.
+    /// Finds a `catch` clause's body: its `catchBodyField` field, or else its first block child, as in Python. A
+    /// node whose catch body has a field of its own, such as Groovy's `try_statement`, has none without that field.
     ///
     /// - Parameter node: The catch clause.
     /// - Returns: The body block, if found.
     private func catchBody(of node: Node) -> Node? {
-        if let body = node.child(byFieldName: "body") { return body }
+        if let body = node.child(byFieldName: quality.statements.catchBodyField) { return body }
+        guard quality.statements.catchBodyField == "body" else { return nil }
         let children = (0..<node.namedChildCount).compactMap { node.namedChild(at: $0) }
         return children.first { quality.statements.blockNodeTypes.contains($0.nodeType ?? "") }
     }
@@ -94,7 +97,7 @@ extension TreeSitterQualityCollector {
     /// - Returns: Whether it's a magic number.
     private func isMagicNumber(_ node: Node) -> Bool {
         guard let value = text(node), !quality.numbers.allowed.contains(value) else { return false }
-        return !isNamed(node)
+        return !isNamed(node) && !comparesWithCount(node)
     }
 
     /// Walks up through arithmetic, grouping, and call arguments to see whether something names a number.

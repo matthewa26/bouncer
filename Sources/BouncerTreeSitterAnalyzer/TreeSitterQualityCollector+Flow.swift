@@ -40,11 +40,10 @@ extension TreeSitterQualityCollector {
         guard let flow = quality.flow else { return FlowMetrics() }
         var tally = FlowTally()
         tally.arrowDepth = arrowDepth(of: body, flow: flow)
-        let call = selfCall(of: node, name: name, flow: flow)
-        walkChildren(of: body, flow: flow, selfCall: call, tally: &tally)
+        walkChildren(of: body, flow: flow, selfCall: selfCall(of: node, name: name, flow: flow), tally: &tally)
         return FlowMetrics(
-            npath: paths(through: body, flow: flow), arrowDepth: tally.arrowDepth, maxLoopJumps: tally.maxLoopJumps,
-            recursesWithoutBaseCase: tally.selfCalls > 0 && tally.conditionals == 0
+            npath: bodyPaths(body, of: node, flow: flow), arrowDepth: tally.arrowDepth,
+            maxLoopJumps: tally.maxLoopJumps, recursesWithoutBaseCase: tally.selfCalls > 0 && tally.conditionals == 0
         )
     }
 
@@ -67,8 +66,8 @@ extension TreeSitterQualityCollector {
     /// - Returns: Whether a class or type extension encloses it directly.
     func isMethod(_ node: Node) -> Bool {
         [node.parent, node.parent?.parent, node.parent?.parent?.parent].contains {
-            let type = $0?.nodeType ?? ""
-            return spec.classNodeTypes.contains(type) || spec.typeExtensionNodeTypes[type] != nil
+            guard let ancestor = $0 else { return false }
+            return spec.isType(ancestor, text: text) || spec.typeExtensionNodeTypes[ancestor.nodeType ?? ""] != nil
         }
     }
 
@@ -116,7 +115,7 @@ extension TreeSitterQualityCollector {
     ///   - tally: The running totals.
     /// - Returns: Whether something was pushed, to pop after the node's children.
     private func openTarget(_ node: Node, type: String, flow: FlowSpec, tally: inout FlowTally) -> Bool {
-        if spec.functionNodeTypes.contains(type) || quality.complexity.closureNodeTypes.contains(type) {
+        if isNestedFunction(node, type: type) {
             tally.targets.append(nil)
             return true
         }
@@ -164,7 +163,7 @@ extension TreeSitterQualityCollector {
     /// - Returns: Whether it's `&&`, `||`, `??`, `and`, or `or`.
     func logicalOperator(in node: Node, type: String) -> Bool {
         guard type == quality.complexity.logicalNodeType else { return false }
-        let op = node.child(byFieldName: "operator").flatMap(text)
+        let op = BinaryOperator.token(of: node).flatMap(text)
         return op.map(quality.complexity.logicalOperators.contains) ?? false
     }
 
@@ -225,7 +224,7 @@ extension TreeSitterQualityCollector {
     /// - Returns: The pyramid's depth.
     func arrowDepth(of block: Node, flow: FlowSpec) -> Int {
         guard let last = finalStatement(in: block), last.nodeType == flow.ifNodeType,
-              last.child(byFieldName: "alternative") == nil,
+              last.child(byFieldName: quality.complexity.alternativeField ?? "alternative") == nil,
               let consequence = last.child(byFieldName: flow.consequenceField) else { return 0 }
         return 1 + arrowDepth(of: consequence, flow: flow)
     }

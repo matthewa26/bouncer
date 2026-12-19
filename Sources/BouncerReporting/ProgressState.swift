@@ -64,6 +64,17 @@ enum ProgressPacing {
     static let heartbeatSteps = 10
     /// Clears the current terminal line and returns to its start.
     static let clearLine = "\r\u{1B}[2K"
+    /// Moves the cursor up one line.
+    static let cursorUp = "\u{1B}[1A"
+
+    /// Clears the live status's lines, from the one the cursor is on upward, leaving the cursor at the start of the
+    /// top one.
+    ///
+    /// - Parameter rows: How many lines the status takes.
+    /// - Returns: The escape sequence, or a plain line clear when it takes one line or none.
+    static func clearing(rows: Int) -> String {
+        clearLine + String(repeating: cursorUp + clearLine, count: max(rows - 1, 0))
+    }
 }
 
 extension Duration {

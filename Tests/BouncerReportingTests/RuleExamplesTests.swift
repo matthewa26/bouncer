@@ -7,8 +7,8 @@ final class RuleExamplesTests: XCTestCase {
 
     /// The fence languages examples may use.
     private let knownLanguages: Set = [
-        "bash", "c", "cpp", "go", "java", "javascript", "json", "objc", "php", "powershell", "python", "rust", "sql",
-        "swift", "text", "toml", "typescript", "yaml"
+        "bash", "c", "cpp", "go", "groovy", "java", "javascript", "json", "objc", "php", "powershell", "python", "rust",
+        "sql", "swift", "text", "toml", "typescript", "yaml"
     ]
 
     func testEmbeddedExamplesMatchTheArticle() throws {

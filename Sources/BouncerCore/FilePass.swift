@@ -108,7 +108,7 @@ struct FilePass: Sendable {
     /// - Returns: The file with its analysis.
     /// - Throws: If its analyzer fails.
     private func analyzed(_ loaded: LoadedFile) throws -> AnalyzedFile {
-        let analysis = scoped(try analyze(loaded.file), to: fileProvider.ruleScope(for: loaded.file.path))
+        let analysis = scoped(try analyze(loaded), to: fileProvider.ruleScope(for: loaded.file.path))
         return AnalyzedFile(loaded: loaded, analysis: analysis)
     }
 
@@ -124,23 +124,27 @@ struct FilePass: Sendable {
         return LoadedFile(file: file, path: repoPath(of: url), contentHash: hash, stamp: stamp)
     }
 
-    /// Keeps only the findings of the rules a file is listed for, when its provider limits them.
+    /// Keeps only the findings of the rules a file is listed for, when its provider limits them, and of the rules
+    /// whose path settings let them report in it.
     ///
     /// - Parameters:
     ///   - analysis: The file's analysis.
     ///   - rules: The rule IDs allowed to report in the file, or `nil` for every rule.
     /// - Returns: The analysis with other rules' findings dropped.
     private func scoped(_ analysis: FileAnalysis, to rules: Set<String>?) -> FileAnalysis {
-        guard let rules else { return analysis }
-        return FileAnalysis(findings: analysis.findings.filter { rules.contains($0.ruleID) }, facts: analysis.facts)
+        let inScope = context.keepingInScope(analysis.findings)
+        let kept = rules.map { allowed in inScope.filter { allowed.contains($0.ruleID) } } ?? inScope
+        return FileAnalysis(findings: kept, facts: analysis.facts)
     }
 
-    /// Analyzes one file, also extracting its module facts in the same parse when the project pass will run.
+    /// Analyzes one file with every rule's settings resolved for its path, also extracting its module facts in the
+    /// same parse when the project pass will run.
     ///
-    /// - Parameter file: The file to analyze.
+    /// - Parameter loaded: The file to analyze.
     /// - Returns: The file's findings, and its facts if the project pass needs them.
     /// - Throws: If its analyzer fails.
-    private func analyze(_ file: SourceFile) throws -> FileAnalysis {
+    private func analyze(_ loaded: LoadedFile) throws -> FileAnalysis {
+        let (file, context) = (loaded.file, context.forFile(at: loaded.path))
         let analyzer = analyzer(for: file)
         guard extractsFacts else {
             return FileAnalysis(findings: try analyzer.analyze(file: file, context: context), facts: nil)
@@ -173,7 +177,7 @@ struct FilePass: Sendable {
     /// - Throws: If the file can't be read.
     func loadSourceFile(_ url: URL) throws -> SourceFile {
         let contents = try contentsProvider.contents(of: url)
-        let language = Language.from(fileExtension: url.pathExtension, contents: contents)
+        let language = Language.from(file: url, contents: contents)
         return SourceFile(path: url, language: language, contents: contents)
     }
 

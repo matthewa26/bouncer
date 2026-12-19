@@ -18,6 +18,16 @@ public struct ProjectIndex: Sendable {
     public let edges: [ImportEdge]
     /// Each file's node.
     public let nodeOfFile: [String: String]
+    /// Each node's outgoing edges.
+    public let edgesFrom: [String: [ImportEdge]]
+    /// Each node's files, sorted by path.
+    public let filesOfNode: [String: [String]]
+    /// Each node's distinct project dependencies.
+    public let dependencies: [String: Set<String>]
+    /// Each node's distinct dependents: the nodes that import it.
+    public let dependents: [String: Set<String>]
+    /// Each importing file's first line with a project import.
+    let firstImportLine: [String: Int]
 
     /// Builds the index from every indexed file's facts.
     ///
@@ -26,28 +36,41 @@ public struct ProjectIndex: Sendable {
     ///   - resolvers: Resolves each language's imports; files with no resolver are left out.
     public init(facts: [FileFacts], resolvers: ImportResolvers) {
         self.facts = Dictionary(facts.map { ($0.path, $0) }) { first, _ in first }
-        nodeOfFile = Dictionary(
+        nodeOfFile = Self.nodes(of: facts, resolvers: resolvers)
+        edges = facts.flatMap { Self.edges(of: $0, resolvers: resolvers) }
+        edgesFrom = Dictionary(grouping: edges, by: \.from)
+        filesOfNode = Self.files(of: nodeOfFile)
+        dependencies = edgesFrom.mapValues { Set($0.map(\.to)) }
+        dependents = Dictionary(grouping: edges, by: \.to).mapValues { Set($0.map(\.from)) }
+        firstImportLine = Self.firstLines(of: edges)
+    }
+
+    /// Finds each file's node.
+    ///
+    /// - Parameters:
+    ///   - facts: Every indexed file's facts.
+    ///   - resolvers: The language resolvers; files with no resolver are left out.
+    /// - Returns: Each file's node.
+    private static func nodes(of facts: [FileFacts], resolvers: ImportResolvers) -> [String: String] {
+        Dictionary(
             facts.compactMap { fact in resolvers.resolver(for: fact.path).map { (fact.path, $0.node(of: fact.path)) } }
         ) { first, _ in first }
-        edges = facts.flatMap { Self.edges(of: $0, resolvers: resolvers) }
     }
 
-    /// Lists a node's outgoing edges, grouped by source node.
-    public var edgesFrom: [String: [ImportEdge]] { Dictionary(grouping: edges, by: \.from) }
-
-    /// Each node's files, sorted by path.
-    public var filesOfNode: [String: [String]] {
-        Dictionary(grouping: nodeOfFile.keys.sorted(), by: { nodeOfFile[$0] ?? "" })
+    /// Groups files by node.
+    ///
+    /// - Parameter nodeOfFile: Each file's node.
+    /// - Returns: Each node's files, sorted by path.
+    private static func files(of nodeOfFile: [String: String]) -> [String: [String]] {
+        Dictionary(grouping: nodeOfFile.sorted { $0.key < $1.key }, by: \.value).mapValues { $0.map(\.key) }
     }
 
-    /// Each node's distinct project dependencies.
-    public var dependencies: [String: Set<String>] {
-        edgesFrom.mapValues { Set($0.map(\.to)) }
-    }
-
-    /// Each node's distinct dependents: the nodes that import it.
-    public var dependents: [String: Set<String>] {
-        Dictionary(grouping: edges, by: \.to).mapValues { Set($0.map(\.from)) }
+    /// Finds each importing file's first line with a project import.
+    ///
+    /// - Parameter edges: The resolved imports.
+    /// - Returns: Each file's lowest import line.
+    private static func firstLines(of edges: [ImportEdge]) -> [String: Int] {
+        edges.reduce(into: [:]) { lines, edge in lines[edge.file] = min(lines[edge.file] ?? edge.line, edge.line) }
     }
 
     /// Resolves one file's imports into edges.

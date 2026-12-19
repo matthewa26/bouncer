@@ -113,6 +113,71 @@ final class DuplicateCodeTests: XCTestCase {
         XCTAssertEqual(php.map(\.hash), tokens("b.phtml", "#[Pure]\nfunction g($b) { return `x` . 'y'; }\n").map(\.hash))
     }
 
+    func testGroovyGStringsTripleQuotedAndSlashyStringsAreSingleLiterals() {
+        let text = #"""
+            // c
+            def f(a) { def r = /a\/b+/; "x ${a ? "y" : 'z'} w" + '''q
+            ''' + $/p/q/$ } /* d */
+            """#
+        let groovy = tokens("a.groovy", text)
+        XCTAssertEqual(groovy.count, 17, "def ID ( ID ) { def ID = LIT ; LIT + LIT + LIT }")
+        XCTAssertEqual(groovy.first?.line, 2)
+        XCTAssertEqual(groovy.last?.line, 3)
+        let other = "def g(b) { def s = /x/; 'k' + \"m\" + 'n' }"
+        XCTAssertEqual(groovy.map(\.hash), tokens("b.gradle", other).map(\.hash))
+        XCTAssertEqual(tokens("a.groovy", "def h = a / b / c\nh /= 2").count, 12, "division, not strings")
+    }
+
+    func testPowerShellCommentsStringsAndHereStrings() {
+        let text = "# note\n<# block\n#>\n$a = \"x`\"y\" + 'c:\\d' # tail\n$b = @\"\nbody \"$a\"\n\"@\n"
+            + "Write-Output $a#b\n"
+        let powershell = tokens("a.ps1", text)
+        XCTAssertEqual(powershell.map(\.line), [4, 4, 4, 4, 4, 5, 5, 5, 8, 8, 8, 8, 8, 8],
+                       "ID = LIT + LIT, ID = LIT (the here-string), then ID - ID ID # ID: a mid-word # is no comment")
+    }
+
+    func testSQLCommentsStringsNamesAndDollarQuotes() {
+        let text = "-- note\nSELECT \"Name\", `id` FROM t WHERE a = 'it''s\nfine' /* c */ AND b = $tag$ x ' y $tag$"
+            + " AND c = $1;\n"
+        let sql = tokens("a.sql", text)
+        XCTAssertEqual(sql.count, 19, "SELECT ID , ID FROM ID WHERE ID = LIT AND ID = LIT AND ID = ID ;")
+        XCTAssertEqual(sql.first?.line, 2)
+        XCTAssertEqual(sql.last?.line, 3, "a '…' string spans lines")
+        let lowercased = text.replacingOccurrences(of: "SELECT", with: "select")
+            .replacingOccurrences(of: "AND", with: "and")
+            .replacingOccurrences(of: "FROM", with: "From")
+        XCTAssertEqual(sql.map(\.hash), tokens("b.sql", lowercased).map(\.hash), "keywords are case-insensitive")
+        XCTAssertEqual(tokens("a.sql", "CREATE FUNCTION f() AS $$ SELECT 1; $$;").count, 8,
+                       "CREATE FUNCTION ID ( ) AS LIT ;")
+    }
+
+    func testShellCommentsStringsAndHeredocs() {
+        let text = "#!/bin/bash\n# note\nn=$# x=${y#pre} # trailing\necho 'a\\' \"b\nc\" $'d\\'e'\n"
+            + "cat <<-'EOF' | sort\n\tbody $x \"unclosed\n\tEOF\ndone\n"
+        let shell = tokens("a.sh", text)
+        XCTAssertEqual(shell.count, 23, "ID = ID # ID = ID { ID # ID } ID LIT LIT ID LIT ID << | ID LIT ID")
+        XCTAssertEqual(shell.first?.line, 3)
+        XCTAssertEqual(shell.last?.line, 9)
+        XCTAssertEqual(shell.dropLast().last?.line, 7, "the heredoc body is one literal")
+        XCTAssertEqual(shell.map(\.hash), tokens("b.zsh", text.replacingOccurrences(of: "sort", with: "uniq")).map(\.hash))
+    }
+
+    func testFindsCopiesAcrossGroovyFiles() {
+        let groovy = (0..<8).map {
+            "def total\($0)(List items, int floor) {\n    items.findAll { it > floor }.sum() * \($0) ?: \"none\"\n}\n"
+        }.joined()
+        let files = [("src/main/groovy/A.groovy", "package a\n" + groovy), ("lib/B.groovy", "// copy\n" + groovy)]
+        XCTAssertEqual(located(findings(files)), ["src/main/groovy/A.groovy"])
+    }
+
+    func testJavaTextBlocksAndCharsAreSingleLiterals() {
+        let text = "// c\nString f(char a) { return \"\"\"\n    x \"y\" z\n    \"\"\" + 'q' + \"w\"; } /* d */\n"
+        let java = tokens("A.java", text)
+        XCTAssertEqual(java.count, 15, "ID ID ( ID ID ) { return LIT + LIT + LIT ; }")
+        XCTAssertEqual(java.first?.line, 2)
+        XCTAssertEqual(java.map(\.hash), tokens("B.java", "String g(char b) { return 's' + \"t\" + 'u'; }").map(\.hash))
+    }
+
     func testKeepingLiteralsDistinguishesValues() {
         XCTAssertEqual(tokens("a.ts", "f(1, 'a')").map(\.hash), tokens("a.ts", "f(2, 'b')").map(\.hash))
         XCTAssertNotEqual(
@@ -122,7 +187,7 @@ final class DuplicateCodeTests: XCTestCase {
     }
 
     func testUnsupportedLanguagesAreNotTokenized() {
-        XCTAssertNil(CloneTokenizer.tokens(of: source("a.sql", "select 1"), keepLiterals: false))
+        XCTAssertNil(CloneTokenizer.tokens(of: source("a.rb", "puts 1"), keepLiterals: false))
     }
 
     // MARK: - Fingerprinting
@@ -316,5 +381,13 @@ final class DuplicateCodeTests: XCTestCase {
         let old = try String(contentsOf: cacheFile, encoding: .utf8).replacingOccurrences(of: "\"version\":5", with: "\"version\":4")
         try old.write(to: cacheFile, atomically: true, encoding: .utf8)
         XCTAssertNil(JSONFactsStore(repoRoot: repo).cachedFacts(path: "a.swift", contentHash: "h"))
+    }
+
+    func testCAndCPlusPlusRawStringsCharsAndCommentsAreRead() {
+        let text = "// c\nint f(int a) { /* d */ return g(R\"tag(x)\" y)tag\", '\"', \"s\"); }\n"
+        let cpp = tokens("a.cpp", text)
+        XCTAssertEqual(cpp.count, 18, "ID ID ( ID ID ) { return ID ( LIT , LIT , LIT ) ; }")
+        XCTAssertEqual(cpp.first?.line, 2)
+        XCTAssertEqual(cpp.map(\.hash), tokens("b.c", "int h(int b) { return k(\"p\", 'q', \"r\"); }").map(\.hash))
     }
 }

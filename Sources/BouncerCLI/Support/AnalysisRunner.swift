@@ -149,14 +149,14 @@ struct AnalysisRunner {
     /// - Returns: A fully-configured engine with no event handler.
     private func makeBareEngine() -> AnalysisEngine {
         AnalysisEngine(
-            fileProvider: fileProvider,
-            contentsProvider: FileSystemContentsProvider(), knownAnalyzers: AnalyzerFactory.makeKnownAnalyzers(),
-            fallbackAnalyzer: AnalyzerFactory.makeFallbackAnalyzer(),
+            fileProvider: fileProvider, contentsProvider: FileSystemContentsProvider(),
+            knownAnalyzers: ConfiguredAnalyzers.known(for: mergedConfig),
+            fallbackAnalyzer: ConfiguredAnalyzers.fallback(for: mergedConfig),
             context: AnalysisContext(repoRoot: repoRoot, ruleSettings: mergedConfig.resolvedRuleSettings()),
             baseline: loadBaseline(),
             coverage: CoverageResolver.makeConfiguration(coverage: coverageConfig, repoRoot: repoRoot),
             project: projectIndex.map { ProjectPassFactory.make(index: $0, repoRoot: repoRoot) }, change: changeRules
-        )
+        ).honouring(mergedConfig.suppressionComments ?? [])
     }
 
     /// Loads the repo's accepted-findings baseline, if enabled and present.

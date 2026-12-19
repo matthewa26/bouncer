@@ -44,14 +44,15 @@ public enum TextRules {
         return rules + FlakyTestCallRule.makeAll()
     }
 
-    /// Builds the import-hygiene, indentation-width, and security text rules.
+    /// Builds the import-hygiene, indentation-width, banned-function, ticket-reference, and security text rules.
     ///
     /// - Parameter profile: The language's profile, for comment syntax.
     /// - Returns: The rules, bound to `profile` where they need it.
     private static func importAndSecurityRules(profile: LanguageProfile) -> [Rule] {
         [
             InconsistentIndentRule(profile: profile), HardcodedIPRule(profile: profile), InsecureRandomRule(),
-            SwiftShellInjectionRule(), DuplicateImportRule(), UnsortedImportsRule()
+            SwiftShellInjectionRule(), DuplicateImportRule(), UnsortedImportsRule(), BannedFunctionRule(),
+            TicketReferenceRule()
         ]
     }
 }

@@ -20,7 +20,7 @@ public enum LanguageProfiles {
         .swift: swift, .python: python, .zsh: shell, .bash: shell,
         .powershell: powershell, .typescript: javascriptLike, .javascript: javascriptLike,
         .cpp: cpp, .java: java, .go: go, .sql: sql, .c: c, .objc: objc,
-        .rust: rust, .php: php
+        .rust: rust, .php: php, .groovy: groovy
     ]
 
     private static let python = LanguageProfile(
@@ -75,6 +75,10 @@ public enum LanguageProfiles {
         ]
     )
 
+    /// An unquoted `$name` with whitespace on both sides, which `shell-unquoted-variable` flags on any line; the
+    /// parse-tree check adds the ones a destructive command takes as part of a word, such as `rm -rf $dir/build`.
+    public static let shellUnquotedVariablePattern = #"\s\$[A-Za-z_]\w*\s"#
+
     private static let shell = LanguageProfile(
         lineCommentPrefixes: ["#"],
         functionStartPattern: #"^\s*(function\s+\w+|\w+\s*\(\)\s*\{)"#,
@@ -89,7 +93,7 @@ public enum LanguageProfiles {
         ],
         extraPatternRules: [
             PatternRuleSpec(
-                id: "shell-unquoted-variable", pattern: #"\s\$[A-Za-z_]\w*\s"#,
+                id: "shell-unquoted-variable", pattern: shellUnquotedVariablePattern,
                 message: "Unquoted variable expansion can split on whitespace or glob; wrap it in quotes."
             ),
             PatternRuleSpec(
@@ -129,6 +133,11 @@ public enum LanguageProfiles {
                 pattern: #"(?i:\bSet-PSDebug\s+-Trace\s+[12]\b|\$DebugPreference\s*=\s*['"]?Continue\b|"#
                     + #"\bWait-Debugger\b|\bSet-PSBreakpoint\b)|\bWrite-Host\s+["']\s*\[?(?:DEBUG|DBG)\b"#,
                 message: "Debugging left on (Set-PSDebug -Trace, $DebugPreference, a breakpoint, or a DEBUG message)."
+            ),
+            PatternRuleSpec(
+                id: "skipped-test",
+                pattern: #"(?i)^\s*(It|Describe|Context)\b.*\s-(Skip|Pending)\b|\bSet-ItResult\s+-(Skipped|Pending)\b"#,
+                message: "Skipped Pester test (-Skip, -Pending, or Set-ItResult); fix it or delete it."
             )
         ]
     )
@@ -311,10 +320,6 @@ public enum LanguageProfiles {
                 message: "Remove debug output, or use a logger."
             ),
             PatternRuleSpec(
-                id: "java-print-stack-trace", pattern: #"\.printStackTrace\(\)"#,
-                message: "printStackTrace() writes to stderr silently; use a logger instead."
-            ),
-            PatternRuleSpec(
                 id: "skipped-test", pattern: #"@(Disabled|Ignore)\b"#,
                 message: "Skipped test; fix it or delete it."
             )
@@ -357,6 +362,14 @@ public enum LanguageProfiles {
         ]
     )
 
+    /// `SELECT *` on one line, which `sql-select-star` flags where the SQL grammar can't read the statement; the
+    /// parse-tree check flags the rest, across lines and outside `EXISTS (SELECT * …)`.
+    public static let sqlSelectStarPattern = #"(?i)select\s+\*\s+from"#
+
+    /// A one-line `UPDATE` or `DELETE FROM` ending in `;` with no `WHERE`, which `sql-missing-where` flags where the
+    /// SQL grammar can't read the statement; the parse-tree check reads the rest, across lines and comments.
+    public static let sqlMissingWherePattern = #"(?i)^\s*(UPDATE|DELETE\s+FROM)(?:(?!\bWHERE\b).)*;\s*$"#
+
     private static let sql = LanguageProfile(
         lineCommentPrefixes: ["--"],
         functionStartPattern: #"(?i)^\s*CREATE\s+(OR\s+REPLACE\s+)?(FUNCTION|PROCEDURE)\s+"#,
@@ -364,11 +377,11 @@ public enum LanguageProfiles {
         switchBranchPattern: #"(?i)^\s*WHEN\b"#,
         extraPatternRules: [
             PatternRuleSpec(
-                id: "sql-select-star", pattern: #"(?i)select\s+\*\s+from"#,
+                id: "sql-select-star", pattern: sqlSelectStarPattern,
                 message: "SELECT * is fragile against schema changes; list the needed columns explicitly."
             ),
             PatternRuleSpec(
-                id: "sql-missing-where", pattern: #"(?i)^\s*(UPDATE|DELETE\s+FROM)(?:(?!\bWHERE\b).)*;\s*$"#,
+                id: "sql-missing-where", pattern: sqlMissingWherePattern,
                 message: "UPDATE/DELETE without a WHERE clause affects every row; confirm this is intentional."
             )
         ]

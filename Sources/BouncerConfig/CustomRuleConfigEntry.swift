@@ -8,6 +8,8 @@ public struct CustomRuleConfigEntry: Codable, Sendable, Equatable {
     public var pattern: String?
     public var message: String?
     public var severity: Severity?
+    /// Whether the pattern reads only code, with strings' contents and comments blanked; `nil` means `false`.
+    public var codeOnly: Bool?
 
     /// Creates a custom rule entry.
     ///
@@ -30,6 +32,6 @@ public struct CustomRuleConfigEntry: Codable, Sendable, Equatable {
     /// - Returns: The equivalent spec, or `nil` for an unsupported `type` or missing fields.
     public func patternRuleSpec() -> PatternRuleSpec? {
         guard type == "pattern", let pattern, let message else { return nil }
-        return PatternRuleSpec(id: id, pattern: pattern, message: message)
+        return PatternRuleSpec(id: id, pattern: pattern, message: message, codeOnly: codeOnly ?? false)
     }
 }

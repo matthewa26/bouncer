@@ -9,6 +9,8 @@ public enum RuleParameterValue: Sendable, Equatable {
     case double(Double)
     case bool(Bool)
     case stringList([String])
+    /// A JSON object of string values, such as a banned function mapped to its replacement.
+    case stringMap([String: String])
 }
 
 /// The configurable parameters for one rule, such as a length threshold.
@@ -60,6 +62,29 @@ public struct RuleParameters: Sendable, Equatable {
     public func stringList(_ name: String, default fallback: [String]) -> [String] {
         if case .stringList(let value)? = values[name] { return value }
         return fallback
+    }
+
+    /// Reads a string-map parameter, falling back to a default if absent. A string list reads as a map from each of
+    /// its strings to an empty string, so a parameter can be written either way when the values are optional.
+    ///
+    /// - Parameters:
+    ///   - name: The parameter name.
+    ///   - fallback: The value to use if the parameter isn't set.
+    /// - Returns: The configured value, or `fallback`.
+    public func stringMap(_ name: String, default fallback: [String: String]) -> [String: String] {
+        switch values[name] {
+        case .stringMap(let value)?: return value
+        case .stringList(let keys)?: return Dictionary(keys.map { ($0, "") }) { first, _ in first }
+        default: return fallback
+        }
+    }
+
+    /// These parameters with others merged over them, key by key, preferring the others on a collision.
+    ///
+    /// - Parameter others: The parameters that take precedence.
+    /// - Returns: The merged parameters.
+    public func merging(_ others: [String: RuleParameterValue]) -> RuleParameters {
+        RuleParameters(values: values.merging(others) { _, new in new })
     }
 
     /// Reads a fractional parameter, accepting a whole number too, falling back to a default if absent.

@@ -331,6 +331,7 @@ export function slugify(title: string): string {
 
 ```typescript after
 // Copyright 2026 Example Corp. Licensed under the MIT License.
+// SPDX-License-Identifier: MIT
 export function slugify(title: string): string {
   return title.toLowerCase().replace(/\W+/g, "-");
 }
@@ -360,6 +361,36 @@ const orders = await new Pool().query("SELECT id FROM orders");
 // File: src/ui/order-list.tsx
 import { fetchOrders } from "../api/orders";
 const orders = await fetchOrders();
+```
+
+### `banned-function`
+
+```c before
+// With "functions": { "alloc_raw": "use pool_alloc" }
+struct order *order_new(void)
+{
+  return alloc_raw(sizeof(struct order));
+}
+```
+
+```c after
+struct order *order_new(void)
+{
+  return pool_alloc(sizeof(struct order));
+}
+```
+
+### `ticket-reference`
+
+```typescript before
+// With "patterns": ["\\bPAY-[0-9]+\\b"]
+// PAY-412: round before converting, or totals drift by a cent
+const total = toCents(round(order.subtotal));
+```
+
+```typescript after
+// Round before converting, or totals drift by a cent
+const total = toCents(round(order.subtotal));
 ```
 
 ### `path-traversal`
@@ -2009,6 +2040,18 @@ set -euxo pipefail
 set -euo pipefail
 ```
 
+### `shell-unchecked-cd`
+
+```bash before
+cd "$build_dir"
+rm -rf ./*
+```
+
+```bash after
+cd "$build_dir" || exit 1
+rm -rf ./*
+```
+
 ### `python-bare-except`
 
 ```python before
@@ -2374,6 +2417,41 @@ int total = sum(items, count);
 return total;
 ```
 
+### `c-command-injection`
+
+```c before
+void list_folder(const char *folder) {
+    char command[256];
+    snprintf(command, sizeof command, "ls %s", folder);
+    system(command);
+}
+```
+
+```c after
+void list_folder(const char *folder) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        execlp("ls", "ls", "--", folder, (char *)NULL);
+        _exit(EXIT_FAILURE);
+    }
+    waitpid(pid, NULL, 0);
+}
+```
+
+### `c-format-string`
+
+```c before
+void log_message(FILE *log, const char *message) {
+    fprintf(log, message);
+}
+```
+
+```c after
+void log_message(FILE *log, const char *message) {
+    fprintf(log, "%s", message);
+}
+```
+
 ### `powershell-invoke-expression`
 
 ```powershell before
@@ -2382,6 +2460,16 @@ Invoke-Expression "git checkout $Branch"
 
 ```powershell after
 & git checkout $Branch
+```
+
+### `powershell-command-injection`
+
+```powershell before
+cmd /c "del /q $TempFolder"
+```
+
+```powershell after
+Remove-Item -Path $TempFolder -Recurse -Force
 ```
 
 ### `powershell-plaintext-password`
@@ -2443,12 +2531,16 @@ try {
 ### `java-print-stack-trace`
 
 ```java before
+try {
+    orders.save(order);
 } catch (IOException e) {
     e.printStackTrace();
 }
 ```
 
 ```java after
+try {
+    orders.save(order);
 } catch (IOException e) {
     log.error("Couldn't save order {}", order.id(), e);
 }
@@ -2464,6 +2556,33 @@ System.out.println("Saved order " + order.id());
 ```java after
 orders.save(order);
 log.info("Saved order {}", order.id());
+```
+
+### `java-command-execution`
+
+```java before
+Process process = Runtime.getRuntime().exec("git log --oneline " + ref);
+```
+
+```java after
+Process process = new ProcessBuilder("git", "log", "--oneline", ref).start();
+```
+
+### `java-xxe`
+
+```java before
+Document parse(InputStream input) throws Exception {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    return factory.newDocumentBuilder().parse(input);
+}
+```
+
+```java after
+Document parse(InputStream input) throws Exception {
+    DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    return factory.newDocumentBuilder().parse(input);
+}
 ```
 
 ### `go-discarded-return-value`
@@ -2540,6 +2659,37 @@ DELETE FROM sessions;
 
 ```sql after
 DELETE FROM sessions WHERE expires_at < NOW();
+```
+
+### `sql-broad-grant`
+
+```sql before
+GRANT ALL PRIVILEGES ON orders TO reporting;
+```
+
+```sql after
+GRANT SELECT ON orders TO reporting;
+```
+
+### `sql-nested-subquery`
+
+```sql before
+SELECT name FROM customers WHERE id IN (
+  SELECT customer_id FROM orders WHERE id IN (
+    SELECT order_id FROM items WHERE product_id IN (
+      SELECT id FROM products WHERE id IN (SELECT product_id FROM recalls)
+    )
+  )
+);
+```
+
+```sql after
+WITH recalled_orders AS (
+  SELECT i.order_id FROM items i JOIN recalls r ON r.product_id = i.product_id
+)
+SELECT c.name FROM customers c
+JOIN orders o ON o.customer_id = c.id
+WHERE o.id IN (SELECT order_id FROM recalled_orders);
 ```
 
 ### `swift-shell-injection`
@@ -2801,6 +2951,242 @@ $hash = md5($password);
 ```php after
 <?php
 $hash = password_hash($password, PASSWORD_DEFAULT);
+```
+
+### `groovy-debug-print`
+
+```groovy before
+class OrderService {
+    Order load(String id) {
+        def order = repository.find(id)
+        println "Loaded order ${id}"
+        order
+    }
+}
+```
+
+```groovy after
+@Slf4j
+class OrderService {
+    Order load(String id) {
+        def order = repository.find(id)
+        log.debug('Loaded order {}', id)
+        order
+    }
+}
+```
+
+### `groovy-eval`
+
+```groovy before
+def total = Eval.x(order, rule.expression)
+```
+
+```groovy after
+def total = pricingRules[rule.name].call(order)
+```
+
+### `groovy-command-execution`
+
+```groovy before
+def history = "git log --oneline ${ref}".execute().text
+```
+
+```groovy after
+def history = ['git', 'log', '--oneline', ref].execute().text
+```
+
+### `jenkins-sh-interpolation`
+
+```groovy before
+withCredentials([string(credentialsId: 'deploy-token', variable: 'TOKEN')]) {
+    sh "curl -H 'Authorization: Bearer ${TOKEN}' https://deploy.example.com/hook"
+}
+```
+
+```groovy after
+withCredentials([string(credentialsId: 'deploy-token', variable: 'TOKEN')]) {
+    sh 'curl -H "Authorization: Bearer $TOKEN" https://deploy.example.com/hook'
+}
+```
+
+## C style
+
+### `c-cpp-comment`
+
+```c before
+int retries = 3; // give up after three tries
+```
+
+```c after
+int retries = 3; /* give up after three tries */
+```
+
+### `c-else-placement`
+
+```c before
+if (ready) {
+    start();
+}
+else {
+    wait_for_input();
+}
+```
+
+```c after
+if (ready) {
+    start();
+} else {
+    wait_for_input();
+}
+```
+
+### `c-call-paren-spacing`
+
+```c before
+size_t length = strlen (name);
+```
+
+```c after
+size_t length = strlen(name);
+```
+
+### `c-explicit-null-comparison`
+
+```c before
+if (buffer != NULL) {
+    release(buffer);
+}
+```
+
+```c after
+if (buffer) {
+    release(buffer);
+}
+```
+
+### `c-assignment-in-condition`
+
+```c before
+if (fd = open_log(path)) {
+    write_header(fd);
+}
+```
+
+```c after
+fd = open_log(path);
+if (fd) {
+    write_header(fd);
+}
+```
+
+### `c-one-statement-per-line`
+
+```c before
+if (!queue) return -1;
+```
+
+```c after
+if (!queue)
+    return -1;
+```
+
+### `c-operator-spacing`
+
+```c before
+int total(int count) {
+    return count*2+1;
+}
+```
+
+```c after
+int total(int count) {
+    return count * 2 + 1;
+}
+```
+
+### `c-cast-spacing`
+
+```c before
+unsigned char low = (unsigned char) value;
+```
+
+```c after
+unsigned char low = (unsigned char)value;
+```
+
+### `c-parenthesized-return`
+
+```c before
+int width(const struct box *box) {
+    return (box->right - box->left);
+}
+```
+
+```c after
+int width(const struct box *box) {
+    return box->right - box->left;
+}
+```
+
+### `c-sizeof-parens`
+
+```c before
+void reset(struct state *state) {
+    memset(state, 0, sizeof *state);
+}
+```
+
+```c after
+void reset(struct state *state) {
+    memset(state, 0, sizeof(*state));
+}
+```
+
+### `c-typedef-struct`
+
+```c before
+typedef struct session {
+    int id;
+} session_t;
+
+void close_session(session_t *session);
+```
+
+```c after
+struct session {
+    int id;
+};
+
+void close_session(struct session *session);
+```
+
+### `c-os-ifdef`
+
+```c before
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
+```
+
+```c after
+#ifdef HAVE_WINSOCK2_H
+#include <winsock2.h>
+#endif
+```
+
+### `c-banned-format-specifier`
+
+```c before
+void count_bytes(const char *text, int *written) {
+    printf("%s%n", text, written);
+}
+```
+
+```c after
+void count_bytes(const char *text, int *written) {
+    *written = printf("%s", text);
+}
 ```
 
 ## Project rules
@@ -3372,4 +3758,106 @@ public func rebuildIndexes(in ledger: Ledger) {
 func rebuildIndexes(in ledger: Ledger) {
     ledger.reindex()
 }
+```
+
+## Commit messages
+
+### `commit-subject-format`
+
+```text before
+Fix crash when the config file is empty
+```
+
+```text after
+config: fix crash when the file is empty
+```
+
+### `commit-subject-length`
+
+```text before
+config: fix the crash that happens when the config file exists but is completely empty
+```
+
+```text after
+config: fix crash when the file is empty
+
+The loader read the first byte without checking the length, so an
+existing but empty file crashed instead of loading the defaults.
+```
+
+### `commit-subject-period`
+
+```text before
+config: fix crash when the file is empty.
+```
+
+```text after
+config: fix crash when the file is empty
+```
+
+### `commit-imperative-mood`
+
+```text before
+config: fixed crash when the file is empty
+```
+
+```text after
+config: fix crash when the file is empty
+```
+
+### `commit-blank-line`
+
+```text before
+config: fix crash when the file is empty
+The loader now checks the length before reading.
+```
+
+```text after
+config: fix crash when the file is empty
+
+The loader now checks the length before reading.
+```
+
+### `commit-body-wrap`
+
+```text before
+config: fix crash when the file is empty
+
+The loader read the first byte without checking the length, so an existing but empty file crashed.
+```
+
+```text after
+config: fix crash when the file is empty
+
+The loader read the first byte without checking the length, so an
+existing but empty file crashed.
+```
+
+### `commit-trailers`
+
+```text before
+config: fix crash when the file is empty
+
+Reported-by:Alex Example
+Signed-off-by: Sam Example <sam@example.com>
+```
+
+```text after
+config: fix crash when the file is empty
+
+Reported-by: Alex Example
+```
+
+### `commit-email`
+
+```text before
+config: fix crash when the file is empty
+
+Reported-by: Alex Example <alex@example.com>
+```
+
+```text after
+config: fix crash when the file is empty
+
+Reported-by: Alex Example
 ```

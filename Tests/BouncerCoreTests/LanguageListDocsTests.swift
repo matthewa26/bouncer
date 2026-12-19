@@ -12,7 +12,7 @@ final class LanguageListDocsTests: XCTestCase {
     /// list it here too.
     private static let languages: [Language] = [
         .swift, .python, .zsh, .bash, .powershell, .typescript, .javascript, .cpp, .java, .go, .sql, .c, .objc,
-        .rust, .php
+        .rust, .php, .groovy
     ]
 
     /// The names a page may use for a language; any one of them counts as listing it.
@@ -36,6 +36,7 @@ final class LanguageListDocsTests: XCTestCase {
         case .objc: ["Objective-C"]
         case .rust: ["Rust"]
         case .php: ["PHP"]
+        case .groovy: ["Groovy"]
         case .other: []
         }
     }

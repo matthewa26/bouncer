@@ -10,15 +10,37 @@ public enum GlobMatcher {
     ///     `**` also matches across `/`, and `?` matches one character.
     /// - Returns: Whether the path matches the pattern.
     public static func matches(path: String, pattern: String) -> Bool {
-        guard let regex = try? NSRegularExpression(pattern: regexPattern(from: pattern)) else { return false }
+        guard let regex = compiled.regex(for: pattern) else { return false }
         return regex.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil
+    }
+
+    /// Each pattern's regex, compiled once: rules and settings match the same few patterns against every file.
+    private static let compiled = CompiledGlobs()
+
+    /// Compiles glob patterns on first use and keeps them, safe to use from several threads.
+    private final class CompiledGlobs: @unchecked Sendable { // bouncer:disable-line swift-unchecked-sendable -- NSLock
+        private let lock = NSLock()
+        private var regexes: [String: NSRegularExpression?] = [:]
+
+        /// Returns a pattern's regex, compiling it the first time.
+        ///
+        /// - Parameter pattern: The glob pattern.
+        /// - Returns: The anchored regex, or `nil` if the pattern doesn't translate into a valid one.
+        func regex(for pattern: String) -> NSRegularExpression? {
+            lock.withLock {
+                if let known = regexes[pattern] { return known }
+                let regex = try? NSRegularExpression(pattern: GlobMatcher.regexPattern(from: pattern))
+                regexes[pattern] = .some(regex)
+                return regex
+            }
+        }
     }
 
     /// Translates a glob pattern into an anchored regular expression.
     ///
     /// - Parameter pattern: The glob pattern to translate.
     /// - Returns: An equivalent, fully-anchored regex pattern.
-    private static func regexPattern(from pattern: String) -> String {
+    fileprivate static func regexPattern(from pattern: String) -> String {
         var result = "^"
         var chars = Array(pattern)
         var index = 0

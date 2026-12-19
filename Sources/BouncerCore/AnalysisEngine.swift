@@ -98,6 +98,9 @@ public struct AnalysisEngine: Sendable {
     /// `nil` to analyze every file.
     public var priorRun: PriorRun?
 
+    /// Other tools' suppression comments to honour alongside Bouncer's own, from `.bouncer`'s `suppressionComments`.
+    public var suppressionSyntaxes: [SuppressionSyntax] = []
+
     /// Whether this run stamps and hashes each file and reuses `priorRun`'s findings; set by `runRecordingFiles()`.
     private var recordsFiles = false
 
@@ -175,7 +178,8 @@ public struct AnalysisEngine: Sendable {
         return marks
     }
 
-    /// Runs the project pass, keeping non-baselined findings in the target files.
+    /// Runs the project pass, keeping non-baselined findings in the target files that their rules' path settings
+    /// leave in scope.
     ///
     /// - Parameter analyzed: The analyzed target files, whose facts and hashes the project pass reuses.
     /// - Returns: The project findings, or none without a project pass.
@@ -183,8 +187,9 @@ public struct AnalysisEngine: Sendable {
     private func projectFindings(for analyzed: [AnalyzedFile]) throws -> [Finding] {
         guard let project else { return [] }
         let access = projectAccess(for: analyzed)
-        let found = try project.findings(targets: Set(access.sources.keys), context: context, access: access)
-        return unbaselined(found, access.sources)
+        let targets = Set(access.sources.keys)
+        let found = try project.findings(targets: targets, context: context.forWholeProject, access: access)
+        return unbaselined(context.keepingInScope(found), access.sources)
     }
 
     /// Gives the project pass the main pass's files, facts, and hashes, and a way to read and parse the rest.
@@ -202,18 +207,21 @@ public struct AnalysisEngine: Sendable {
         return access
     }
 
-    /// Runs the change rules, keeping findings the baseline doesn't accept.
+    /// Runs the change rules, keeping findings the baseline doesn't accept and their rules' path settings leave
+    /// in scope.
     ///
     /// - Parameter files: The target files.
     /// - Returns: The change findings, or none without change rules.
     private func changeFindings(for files: [SourceFile]) -> [Finding] {
         guard let change else { return [] }
         let byPath = Dictionary(files.map { (repoPath(of: $0.path), $0) }) { first, _ in first }
-        let found = AnalysisPhase.changeRules.run(emit: onEvent) { change.findings(for: files, context: context) }
-        return unbaselined(found, byPath)
+        let found = AnalysisPhase.changeRules.run(emit: onEvent) {
+            change.findings(for: files, context: context.forWholeProject)
+        }
+        return unbaselined(context.keepingInScope(found), byPath)
     }
 
-    /// Drops findings the baseline accepts or a `bouncer:disable…` comment in their file switches off, recording
+    /// Drops findings the baseline accepts or a suppression comment in their file switches off, recording
     /// which of each file's own findings were dropped.
     ///
     /// - Parameters:
@@ -222,7 +230,8 @@ public struct AnalysisEngine: Sendable {
     ///   - later: The later passes' findings, already filtered by the baseline.
     /// - Returns: The reported findings, and each file's record.
     private func unsuppressed(_ analyzed: [AnalyzedFile], _ baselined: [[Bool]], _ later: [Finding]) -> Reported {
-        let index = Dictionary(analyzed.map { ($0.loaded.path, Suppressions(file: $0.file)) }) { first, _ in first }
+        let comments = analyzed.map { ($0.loaded.path, Suppressions(file: $0.file, syntaxes: suppressionSyntaxes)) }
+        let index = Dictionary(comments) { first, _ in first }
         let records = zip(analyzed, baselined).map { record($0, baselined: $1, suppressions: index) }
         let fileFindings = records.flatMap(\.reported), kept = later.filter { !isSuppressed($0, by: index) }
         let unbaselined = baselined.reduce(0) { total, file in total + file.filter { !$0 }.count }
@@ -297,6 +306,7 @@ public struct AnalysisEngine: Sendable {
     ///   - file: The file the finding came from, used to read the offending line.
     /// - Returns: Whether the baseline already accepts this finding.
     private func isBaselined(_ finding: Finding, in file: SourceFile) -> Bool {
+        guard !baseline.fingerprints.isEmpty else { return false }
         let path = relativePath(of: finding.filePath)
         let line = lineContent(at: finding.line, in: file)
         let fingerprint = Baseline.fingerprint(ruleID: finding.ruleID, relativePath: path, lineContent: line)
@@ -343,7 +353,8 @@ public struct AnalysisEngine: Sendable {
         }
     }
 
-    /// Builds the synthetic coverage-threshold finding, if coverage is below threshold.
+    /// Builds the synthetic coverage-threshold finding, if coverage is below threshold and its rule's path settings
+    /// leave it in scope.
     ///
     /// - Parameter report: The parsed coverage report, if any.
     /// - Returns: A single finding, or an empty array.
@@ -352,6 +363,6 @@ public struct AnalysisEngine: Sendable {
         let finding = CoverageThresholdChecker.evaluate(
             report: report, threshold: coverage.threshold, repoRoot: context.repoRoot
         )
-        return finding.map { [$0] } ?? []
+        return context.keepingInScope(finding.map { [$0] } ?? [])
     }
 }

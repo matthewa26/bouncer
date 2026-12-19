@@ -18,6 +18,9 @@ struct Configure: AsyncParsableCommand {
     @Flag(help: "Append a line invoking 'bouncer check' to .husky/pre-commit.")
     var husky = false
 
+    @Flag(help: ArgumentHelp(stringLiteral: CommitMsgHookInstaller.flagHelp))
+    var commitMsg = false
+
     @Flag(help: "Trust the current repo's declared hooks without the interactive prompt.")
     var trust = false
 
@@ -27,7 +30,7 @@ struct Configure: AsyncParsableCommand {
     func run() async throws {
         let path = try targetPath()
         if trust { try trustCurrentRepoHooks(); return }
-        if husky { try wireHusky(); return }
+        if husky || commitMsg { try wireGitHooks(); return }
         if !set.isEmpty { try applySets(to: path); return }
         try runSetupWizard()
     }
@@ -81,6 +84,14 @@ struct Configure: AsyncParsableCommand {
         }
         let paths = BouncerPaths.setupPaths(repoRoot: try repoRootOrCurrentDirectory())
         _ = try SetupWizard(prompt: .standard, paths: paths).run(preferredScope: global ? .global : .repo)
+    }
+
+    /// Wires the requested git hooks: `bouncer check` into Husky's pre-commit, and the commit-msg hook.
+    ///
+    /// - Throws: If a hook file can't be written.
+    private func wireGitHooks() throws {
+        if husky { try wireHusky() }
+        if commitMsg { print(try CommitMsgHookInstaller.install(repoRoot: try repoRootOrCurrentDirectory())) }
     }
 
     /// Appends a `bouncer check` line to `.husky/pre-commit`.

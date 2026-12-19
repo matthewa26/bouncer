@@ -17,7 +17,7 @@ The **Scope** column says what analysis a check needs:
 
 **Defaults (warnings):** file ≤ 500 lines, function ≤ 40 lines, nesting ≤ 16 by indentation, line ≤ 120 chars, ≤ 5 TODO markers per 100 lines, no repeated 6-line block, complexity ≤ 10, ≤ 15 imports, ≤ 6 switch branches, god-class at ≤ 20 members and ≤ 10 imports, coverage ≥ 80% (taken from the README example). On Swift, TypeScript and JavaScript also: ≤ 5 parameters, no boolean flag parameters, ≤ 4 returns, cognitive complexity ≤ 15, control-flow nesting ≤ 4, LCOM4 ≤ 2.
 
-**Language support:** TypeScript (primary, including TSX), JavaScript (including JSX) and Swift get every check marked ✅ below unless a row says otherwise. Objective-C, Rust, PHP, Python and Go are parsed too and get the same function-shape, cohesion, and single-location rules wherever the language has the construct (Go has no classes, ternaries, or `catch`). Everything else is heuristic.
+**Language support:** TypeScript (primary, including TSX), JavaScript (including JSX) and Swift get every check marked ✅ below unless a row says otherwise. Objective-C, Rust, PHP, Groovy, Java, C, C++, bash, zsh, PowerShell, SQL, Python and Go are parsed too and get the same function-shape, cohesion, and single-location rules wherever the language has the construct (Go has no classes, ternaries, or `catch`). Everything else is heuristic.
 
 ### 0.1 TypeScript type safety
 
@@ -69,6 +69,7 @@ The **Scope** column says what analysis a check needs:
 | ✅ | `else` after `return`/`throw` (`else-after-return`) | F | | 1.0.0 |
 | ✅ | Too many `break`/`continue` in a loop (`too-many-loop-jumps`) | F | Default 3 | 1.0.0 |
 | ✅ | Recursion without an obvious base case (`recursion-without-base-case`) | T | Direct self-calls only | 1.0.0 |
+| ✅ | SQL subqueries nested too deep (`sql-nested-subquery`, opt-in) | F | Default 3; name inner queries with `WITH` | 1.5.0 |
 
 ## 3. Classic code smells (Fowler, *Refactoring*)
 
@@ -163,6 +164,9 @@ The **Scope** column says what analysis a check needs:
 | ✅ | Cyclic dependencies between files, modules, and targets (`import-cycle`) | X | 1.0.0 |
 | ✅ | Layering rules declared as ordered path globs (`layer-violation`) | X | 1.0.0 |
 | ✅ | Forbidden imports per path (custom allow/deny list) (`forbidden-import`) | F | 1.0.0 |
+| ✅ | Banned function calls with a configured replacement, in any language (`banned-function`, opt-in; `functions`, `languages`) | F | 1.5.0 |
+| ✅ | Banned functions allowed in the `#define` that wraps them (`banned-function` `allowInMacros`) | F | 1.5.0 |
+| ✅ | Ticket IDs from an issue tracker, in configured formats such as Jira keys (`ticket-reference`, opt-in; `patterns`) | F | 1.5.0 |
 | ✅ | Hub modules (`hub-module`) | X | 1.0.0 |
 | ✅ | Unused dependencies in the package manifest (`unused-dependency`: SwiftPM, package.json, go.mod; not Python) | X | 1.0.0 |
 | ✅ | Public API surface growth (new public symbols in a diff) (opt-in `public-api-growth`, in `check`) | X + git | 1.0.0 |
@@ -193,6 +197,8 @@ The **Scope** column says what analysis a check needs:
 | ✅ | Doc doesn't list every parameter, return value, or throw (`incomplete-documentation`) | F | 1.0.0 |
 | ✅ | Stale doc: parameter names don't match the signature (`stale-documentation`) | F | 1.0.0 |
 | ✅ | Missing file/module header (`missing-file-header`, opt-in) | F | 1.0.0 |
+| ✅ | SPDX license line required in each file's header, honoring REUSE `REUSE.toml` annotations and `.reuse/dep5` (`missing-file-header` `spdx`, `spdxLines`) | F | 1.5.0 |
+| ✅ | With `spdx` and no `pattern`, the SPDX line alone is required, so a header may open with an include guard; a banner above preprocessor lines is the file's header | F | 1.5.0 |
 | ✅ | Missing README per package or target (opt-in `missing-readme`) | X | 1.0.0 |
 
 ## 9. Error handling and robustness
@@ -213,6 +219,8 @@ The **Scope** column says what analysis a check needs:
 | ✅ | Returning `null`/`nil` where an empty collection would do (`null-collection-return`, opt-in; Swift, TS, Python, Java) | T | 1.0.0 |
 | ✅ | Error message without context (`generic-error-message`) | F | 1.0.0 |
 | ✅ | Resource leaks: file or handle opened with no `defer`/`with`/`using` (`resource-leak`) | F/T | 1.0.0 |
+| ✅ | Shell `cd` whose failure nothing checks, in a script without `set -e` (`shell-unchecked-cd`) | F | 1.5.0 |
+| ✅ | Shell unquoted variable in an `rm`, `mv`, `cp`, `chmod`, or `chown` argument, from the parse tree (`shell-unquoted-variable`) | F | 1.5.0 |
 
 ## 10. Concurrency
 
@@ -238,6 +246,7 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | Open redirect: user input in a redirect target (`open-redirect`) | T | 1.2.0 |
 | ✅ | CORS allowing any origin with credentials (`cors-credentials-any-origin`) | F | 1.2.0 |
 | ✅ | PHP `include`/`require` of a variable path (`path-traversal`) | F | 1.3.0 |
+| ✅ | SQL `GRANT ALL [PRIVILEGES]` or `GRANT … TO PUBLIC` (`sql-broad-grant`) | F | 1.5.0 |
 
 ### A02 Security Misconfiguration
 
@@ -249,6 +258,7 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | CORS allowing any origin (`permissive-cors`) | F | 1.2.0 |
 | ✅ | Cookies set without `Secure`/`HttpOnly`/`SameSite` (`insecure-cookie`) | F | 1.2.0 |
 | ✅ | XML parser with external entities enabled (`xml-external-entities`) | F | 1.2.0 |
+| ✅ | Java `DocumentBuilderFactory`, `SAXParserFactory`, `XMLInputFactory`, or `TransformerFactory` created without turning off DTDs or external entities in the same method (`java-xxe`) | F | 1.5.0 |
 | ✅ | PHP `display_errors` switched on with `ini_set` (`debug-mode-enabled`) | F | 1.3.0 |
 
 ### A03 Software Supply Chain Failures
@@ -260,6 +270,8 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | Download piped into a shell, `curl … \| sh` (`pipe-to-shell`) | F | 1.2.0 |
 | ✅ | GitHub Action referenced by tag instead of commit SHA (`unpinned-ci-action`, opt-in) | F | 1.2.0 |
 | ✅ | Composer: `composer.json` requirement at `*`, `dev-master`, or an open range (`unpinned-dependency`), or no `composer.lock` (`missing-lockfile`) | X | 1.3.0 |
+| ✅ | Gradle: a dependency at `+`, `1.+`, `latest.*`, a version range, or `-SNAPSHOT` from a release build, in `.gradle` and `.gradle.kts` scripts without dependency locking (`unpinned-dependency`) | X | 1.5.0 |
+| ✅ | Maven: a `pom.xml` dependency, plugin, or parent at a version range or `LATEST`/`RELEASE`, directly or through a `${property}` the pom sets, or `-SNAPSHOT` from a release build (`unpinned-dependency`) | X | 1.5.0 |
 
 ### A04 Cryptographic Failures
 
@@ -293,6 +305,14 @@ Grouped by [OWASP Top 10:2025](https://owasp.org/Top10/2025/) category. A rule a
 | ✅ | PHP SQL interpolated or concatenated into a query, or built from `$_GET`/`$_POST`/`$_REQUEST` (`sql-string-building`) | F | 1.3.0 |
 | ✅ | PHP `exec`/`shell_exec`/`system`/`passthru`/`proc_open`/`popen` or backticks with a variable (`php-shell-injection`) | F | 1.3.0 |
 | ✅ | PHP `eval`/`create_function` (`php-eval`) | F | 1.3.0 |
+| ✅ | SQL dynamic SQL built by concatenation inside a routine (`EXECUTE '…' \|\| x`, `EXEC(@sql)`, `PREPARE … FROM`), and `UPDATE`/`DELETE` without `WHERE` read from the parse tree (`sql-string-building`, `sql-missing-where`) | F | 1.5.0 |
+| ✅ | Groovy `Eval`, `GroovyShell`, or `GroovyClassLoader.parseClass` on a non-literal (`groovy-eval`) | F | 1.5.0 |
+| ✅ | Groovy `.execute()` on a command built from variables (`groovy-command-execution`) | F | 1.5.0 |
+| ✅ | Jenkins `sh`/`bat`/`powershell` steps that interpolate `params.*` or a `withCredentials` secret into a double-quoted script (`jenkins-sh-interpolation`) | F | 1.5.0 |
+| ✅ | Java `Runtime.exec` or `new ProcessBuilder` with a command concatenated or formatted from strings, or a shell given a variable (`java-command-execution`) | F | 1.5.0 |
+| ✅ | C and C++ `system`/`popen` given a command that isn't a literal (`c-command-injection`) | F | 1.5.0 |
+| ✅ | C and C++ `printf`-family call whose format isn't a literal, as in `printf(message)` (`c-format-string`) | F | 1.5.0 |
+| ✅ | PowerShell command line built from strings for a shell, `Start-Process`, or `[scriptblock]::Create` (`powershell-command-injection`) | F | 1.5.0 |
 
 ### A06 Insecure Design (not statically checkable)
 
@@ -361,6 +381,10 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Missing newline at end of file (`missing-final-newline`) | F | 1.0.0 |
 | ✅ | Mixed tabs and spaces (`mixed-indentation`) | F | 1.0.0 |
 | ✅ | Inconsistent indent width (`inconsistent-indent`) | F | 1.0.0 |
+| ✅ | Fixed indent width: every code line a multiple of `width` spaces, aligned continuation lines aside (`inconsistent-indent` `width`) | F | 1.5.0 |
+| ✅ | `inconsistent-indent` `width` skips block-comment continuation lines, C statements until their `;` or brace, ternary branches, and `#else` branches' brackets | F | 1.5.0 |
+| ✅ | Long lines exempted by pattern, such as a link (`long-lines` `ignorePatterns`) | F | 1.5.0 |
+| ✅ | Makefile recipe tabs don't count as mixed indentation; `.bat`/`.cmd` files may use CRLF | F | 1.5.0 |
 | ✅ | CRLF line endings (`crlf-line-endings`) | F | 1.0.0 |
 | ✅ | Multiple consecutive blank lines (`consecutive-blank-lines`) | F | 1.0.0 |
 | ✅ | Unsorted or duplicate imports (`duplicate-import`; opt-in `unsorted-imports`, not Go) | F | 1.0.0 |
@@ -368,6 +392,23 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Shell `set -x` left on (`shell-debug-trace`) | F | 1.0.0 |
 | ✅ | Debug leftovers in C, C++, and PowerShell (`c-debug-print`, `cpp-debug-print`, `powershell-debug-leftover`; explicit debug markers only) | F | 1.0.0 |
 | ✅ | PHP debug output: `var_dump`, `print_r`, `dd`, `dump` (`php-debug-output`) | F | 1.3.0 |
+| ✅ | Groovy debug output in application code: `println`, `print`, `printf`, `System.out` (`groovy-debug-print`) | F | 1.5.0 |
+| ✅ | Java `printStackTrace()` left in application code, not tests (`java-print-stack-trace`) | F | 1.5.0 |
+| ✅ | C `//` comments in C89 code, or a `//` comment a backslash continues under C99 (opt-in `c-cpp-comment`) | F | 1.5.0 |
+| ✅ | C `else` placement after `}`: same line or new line (opt-in `c-else-placement`) | F | 1.5.0 |
+| ✅ | C space before a call's or declaration's `(`, and `if(`/`if (` keyword spacing (opt-in `c-call-paren-spacing`) | F | 1.5.0 |
+| ✅ | C `x != NULL`/`x == NULL` as a condition instead of a truth test (opt-in `c-explicit-null-comparison`) | F | 1.5.0 |
+| ✅ | C assignment inside an `if`/`while`/`for` condition, optionally allowing `while((c = getc(f)) != EOF)` (opt-in `c-assignment-in-condition`) | F | 1.5.0 |
+| ✅ | C two statements on a line, or a body on its `if`/loop/`{` line (opt-in `c-one-statement-per-line`) | F | 1.5.0 |
+| ✅ | C binary and assignment operators without surrounding spaces, from the parse tree (opt-in `c-operator-spacing`) | F | 1.5.0 |
+| ✅ | C space after a cast, `(int) x` (opt-in `c-cast-spacing`) | F | 1.5.0 |
+| ✅ | C `return (x);` (opt-in `c-parenthesized-return`) | F | 1.5.0 |
+| ✅ | C `sizeof x` without parentheses (opt-in `c-sizeof-parens`) | F | 1.5.0 |
+| ✅ | C `typedef struct … name;` where a style writes `struct name` (opt-in `c-typedef-struct`) | F | 1.5.0 |
+| ✅ | C `#ifdef` on an OS, compiler, or CPU macro rather than a `HAVE_…` feature macro (opt-in `c-os-ifdef`) | F | 1.5.0 |
+| ✅ | C banned `printf`/`scanf` format conversions, `%n` by default (opt-in `c-banned-format-specifier`) | F | 1.5.0 |
+| ✅ | C style rules stay silent where the parser misread the code: parse errors, a declaration behind an unknown macro, a file-scope "expression", `(DWORD)-1` | F | 1.5.0 |
+| ✅ | C style rules narrowed to a house style: `statements` (`c-assignment-in-condition`, `c-explicit-null-comparison`), `allowExpressions` (`c-parenthesized-return`); a cast wrapped onto the next line isn't spaced | F | 1.5.0 |
 
 ## 14. Process and churn (git-aware)
 
@@ -378,6 +419,14 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Change coupling: files that always change together (`change-coupling`) | X + git | 1.0.0 |
 | ✅ | Oversized commits or diffs (`oversized-change`, staged diff) | git | 1.0.0 |
 | ✅ | Complexity or size increased vs. the base branch (`complexity-ratchet`) | X + git | 1.0.0 |
+| ✅ | Commit subject doesn't match a configured pattern, such as `area: description` (`commit-subject-format`, opt-in) | commit message | 1.5.0 |
+| ✅ | Commit subject over a length limit (`commit-subject-length`, opt-in) | commit message | 1.5.0 |
+| ✅ | Commit subject ending in a period (`commit-subject-period`, opt-in) | commit message | 1.5.0 |
+| ✅ | Commit subject not in the imperative mood: `added`, `fixes`, `fixing` (`commit-imperative-mood`, opt-in) | commit message | 1.5.0 |
+| ✅ | No blank line between a commit's subject and body (`commit-blank-line`) | commit message | 1.5.0 |
+| ✅ | Commit body lines over a wrap width, apart from URLs, code, quotes, and trailers (`commit-body-wrap`, opt-in) | commit message | 1.5.0 |
+| ✅ | Commit trailers: `Key: value` syntax, allowed and forbidden keys such as `Signed-off-by` (`commit-trailers`, opt-in) | commit message | 1.5.0 |
+| ✅ | Email addresses in a commit message, apart from allowed addresses and domains (`commit-email`, opt-in) | commit message | 1.5.0 |
 
 ---
 
@@ -412,6 +461,11 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Parallel file analysis (`--jobs`, `.bouncer` `jobs`) | one thread per core by default; identical output at any setting | 1.2.0 |
 | ✅ | `bouncer rules`: every rule by catalog section with its default severity; `bouncer rules <id>` explains one | same text as the MCP `explain_rule` | 1.4.0 |
 | ✅ | Man page (`man bouncer`), generated from the CLI's help, in the macOS and Linux archives | installed by Homebrew and the install script | 1.4.0 |
+| ✅ | Per-path rule settings: `include`, `exclude`, and `overrides` (`paths` with `enabled`, `severity`, `params`) on any rule entry | every kind of rule; project, change, and coverage findings judged by their file; layers append overrides | 1.5.0 |
+| ✅ | `customRules` run in every language; their IDs can be re-graded and scoped under `rules` | declared before, but never run | 1.5.0 |
+| ✅ | Warn about unknown keys in rule entries and their overrides, with a "did you mean" (`parameters` → `params`) | stderr; the file still loads | 1.5.0 |
+| ✅ | Honour another tool's suppression comments, such as checksrc's `!checksrc! disable`, `NOLINT`, or `noqa` (`suppressionComments`: a pattern, a scope, and a rule mapping) | wherever `bouncer:` comments apply, so baselines and saved runs agree | 1.5.0 |
+| ✅ | `customRules` entries can read only code, with strings and comments blanked (`codeOnly`) | | 1.5.0 |
 | ⬜ | FAQ on the landing page | | backlog |
 
 ## 16. Integrations
@@ -419,6 +473,8 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✓ | Feature | Notes | Since |
 |---|---|---|---|
 | ✅ | Husky pre-commit hook (`bouncer configure --husky`) | | 1.0.0 |
+| ✅ | Commit message checks (`bouncer commit-msg <file>\|-`), and every commit in a range for CI (`--range`) | config, formats, and exit code as `check`; comment lines, scissors, `core.commentChar`; merge, revert, and `fixup!` commits | 1.5.0 |
+| ✅ | `commit-msg` hook (`bouncer configure --commit-msg`): `.husky/commit-msg`, or git's hooks directory | never replaces an existing plain hook | 1.5.0 |
 | ✅ | Agent self-check (`bouncer check --files`/`--stdin`) | | 1.0.0 |
 | ✅ | Xcode coverage from `.xcresult` (`xcrun xccov`) | macOS | 1.0.0 |
 | ✅ | Xcode diagnostics output (`--format xcode`), shown inline in Xcode | | 1.2.0 |
@@ -447,6 +503,12 @@ The existing error-handling rules in section 9 (`empty-catch`, `force-try`, swal
 | ✅ | Objective-C (`.m`, `.mm`, ObjC `.h` by content), with Swift/ObjC import edges | tree-sitter | 1.2.0 |
 | ✅ | Rust, with `mod`/`use` and Cargo workspace edges | tree-sitter | 1.2.0 |
 | ✅ | PHP (`.php`, `.phtml`), with namespace/`use` edges through Composer PSR-4 autoload and literal `require`/`include` edges | tree-sitter | 1.3.0 |
+| ✅ | Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, `Jenkinsfile`), with package/`import` edges; Gradle and Jenkins configuration blocks and Spock blocks aren't treated as code | tree-sitter | 1.5.0 |
+| ✅ | Java, with package/`import` edges shared with Groovy | tree-sitter | 1.5.0 |
+| ✅ | C and C++, with #include edges | tree-sitter | 1.5.0 |
+| ✅ | bash and zsh (zsh through the bash grammar, with a heuristic fallback), with source edges | tree-sitter | 1.5.0 |
+| ✅ | PowerShell (`.ps1`, `.psm1`, `.psd1`, with a heuristic fallback for files that mostly fail to parse), with dot-source and `Import-Module` edges | tree-sitter | 1.5.0 |
+| ✅ | SQL (PostgreSQL, MySQL, SQLite, and plain T-SQL, with a heuristic fallback for dialect scripts the grammar can't read), with psql `\i`/`\ir` and SQLite `.read` edges | tree-sitter | 1.5.0 |
 
 ## Notes on the current implementation
 

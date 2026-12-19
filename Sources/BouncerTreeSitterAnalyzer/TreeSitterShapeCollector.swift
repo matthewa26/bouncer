@@ -10,6 +10,8 @@ final class TreeSitterShapeCollector {
     private let spec: ShapeSpec
     /// Parents that name a function expression, which `long-function` measures instead.
     private let namingParents: Set<String>
+    /// Tells apart what a node is where its type alone doesn't, such as Groovy's `closure`.
+    private let roles: NodeRoles?
     private let text: (Node) -> String?
     private var markers: [CollectedMarker] = []
     private var types: [DeclaredType] = []
@@ -24,10 +26,12 @@ final class TreeSitterShapeCollector {
     /// - Parameters:
     ///   - spec: The language's shape node types.
     ///   - namingParents: Parent node types that give a function expression a name.
+    ///   - roles: Tells apart what a node is where its type alone doesn't, or `nil` when every type does.
     ///   - text: Reads a node's source text.
-    init(spec: ShapeSpec, namingParents: Set<String>, text: @escaping (Node) -> String?) {
+    init(spec: ShapeSpec, namingParents: Set<String>, roles: NodeRoles? = nil, text: @escaping (Node) -> String?) {
         self.spec = spec
         self.namingParents = namingParents
+        self.roles = roles
         self.text = text
     }
 
@@ -60,8 +64,10 @@ final class TreeSitterShapeCollector {
     ///   - node: The node.
     ///   - type: Its type.
     private func visit(_ node: Node, type: String) {
-        if let field = spec.typeNodeTypes[type] { recordType(node, nameField: field) }
-        if spec.closureNodeTypes.contains(type) { recordClosure(node) }
+        if let field = spec.typeNodeTypes[type], roles?.isType(node, text: text) ?? true {
+            recordType(node, nameField: field)
+        }
+        if spec.closureNodeTypes.contains(type), roles?.isFunction(node, text: text) ?? true { recordClosure(node) }
         if spec.exportedOtherNodeTypes.contains(type) { recordExportedOther(node) }
         if let logical = spec.logical { recordChain(node, logical) }
         if let generics = spec.generics, type == generics.listNodeType { recordGenerics(node, generics) }
@@ -74,10 +80,8 @@ final class TreeSitterShapeCollector {
     ///   - node: The type declaration.
     ///   - nameField: The field holding its name.
     private func recordType(_ node: Node, nameField: String) {
-        guard let name = node.child(byFieldName: nameField).flatMap(text) else { return }
-        if let bodies = spec.typeBodyNodeTypes, !bodies.contains(node.child(byFieldName: "type")?.nodeType ?? "") {
-            return
-        }
+        guard let name = node.child(byFieldName: nameField).flatMap(text) ?? roles?.typeName(of: node, text: text),
+              spec.typeBodyNodeTypes?.contains(node.child(byFieldName: "type")?.nodeType ?? "") ?? true else { return }
         let (isTopLevel, isExported) = placement(of: node)
         types.append(DeclaredType(
             name: name, startLine: line(of: node), endLine: Int(node.pointRange.upperBound.row) + 1,
@@ -127,7 +131,7 @@ final class TreeSitterShapeCollector {
     /// - Parameter node: The closure.
     /// - Returns: Whether the call's callee starts or ends with a suite callee.
     private func isSuiteBlock(_ node: Node) -> Bool {
-        let callee = node.parent?.parent?.child(byFieldName: "function").flatMap(text)
+        let callee = spec.suiteArgument.callee(of: node, text: text)
         let parts = callee?.split(separator: ".").map(String.init) ?? []
         return [parts.first, parts.last].contains { $0.map(spec.suiteCallees.contains) ?? false }
     }
@@ -203,7 +207,7 @@ final class TreeSitterShapeCollector {
     /// - Returns: Whether it's a logical operation.
     private func isChain(_ node: Node, _ logical: LogicalSpec) -> Bool {
         guard node.nodeType == logical.nodeType else { return false }
-        return node.child(byFieldName: "operator").flatMap(text).map(logical.operators.contains) ?? false
+        return BinaryOperator.token(of: node).flatMap(text).map(logical.operators.contains) ?? false
     }
 
     /// Reports whether a logical operation is an operand of an enclosing one, which counts it.
@@ -226,7 +230,7 @@ final class TreeSitterShapeCollector {
     ///   - logical: The language's logical node types.
     /// - Returns: The number of operands.
     private func operands(of node: Node, _ logical: LogicalSpec) -> Int {
-        ["left", "right"].compactMap { node.child(byFieldName: $0) }.map { operand in
+        BinaryOperator.operands(of: node).map { operand in
             let inner = unwrapped(operand, logical)
             return isChain(inner, logical) ? operands(of: inner, logical) : 1
         }.reduce(0, +)
@@ -340,10 +344,13 @@ extension TreeSitterQualityCollector {
     /// - Parameters:
     ///   - node: Any node in a function body.
     ///   - type: Its type.
-    /// - Returns: The names it declares; a destructuring pattern counts once where the language says so.
+    /// - Returns: The names it declares; a destructuring pattern counts once where the language says so. A node the
+    ///   `LocalSpec` doesn't list is left to the language's roles, such as a shell's `local`.
     func localNames(of node: Node, type: String) -> [String] {
         let locals = quality.shapes.locals
-        guard let entry = locals.declarationNodeTypes[type] else { return [] }
+        guard let entry = locals.declarationNodeTypes[type] else {
+            return spec.roles?.localNames(of: node, text: text) ?? []
+        }
         guard let field = entry else { return identifiers(in: node) }
         guard let target = node.child(byFieldName: field) else { return [] }
         if target.nodeType == "identifier" { return identifiers(in: target, includingSelf: true) }

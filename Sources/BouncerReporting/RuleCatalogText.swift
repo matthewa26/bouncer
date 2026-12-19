@@ -16,10 +16,13 @@ worth fixing.
 ## Where each rule runs
 
 Swift, TypeScript (`.ts`, `.mts`, `.cts`, and `.tsx` via the TSX grammar), JavaScript
-(`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), and Objective-C (`.m`, `.mm`,
-and Objective-C `.h` headers) get most of these rules computed exactly from a real parse tree. Every other supported
-language (zsh, bash, PowerShell, C++, Java, SQL, C, and anything unrecognized) gets the same checks
-computed heuristically instead, from
+(`.js`, `.mjs`, `.cjs`, `.jsx`), Python, Go, Rust, PHP (`.php`, `.phtml`), Groovy (`.groovy`, `.gradle`, `.gvy`, `.gy`, `.gsh`, and `Jenkinsfile`s),
+Java, bash (`.sh`, `.bash`, and scripts with no extension whose `#!` line runs `sh`, `bash`, `dash`,
+or `ksh`), zsh (`.zsh`, or a `zsh` `#!` line), PowerShell (`.ps1` scripts, `.psm1` modules, and `.psd1` manifests), SQL (`.sql`), Objective-C (`.m`, `.mm`, and Objective-C `.h` headers), C (`.c` and C `.h` headers), and C++ (`.cpp`, `.cc`,
+`.cxx`, `.hpp`, `.hh`, and C++ `.h` headers) get most of these rules computed exactly from a real
+parse tree. In Gradle scripts and Jenkinsfiles, the closures passed to calls are configuration rather than code, so
+`long-closure` skips them, as it skips Spock blocks. A file in any other language, and a file one of those
+grammars mostly can't read, gets the same checks computed heuristically instead, from
 indentation and regular expressions rather than a real grammar. The rule IDs, defaults, and
 config keys are identical either way; only the precision of the check differs. `missing-documentation`'s
 `scope` parameter is the one exception worth calling out: heuristic languages can't reliably
@@ -27,11 +30,26 @@ determine a declaration's access level, so the heuristic version always behaves 
 regardless of what's configured.
 
 A `.h` header is Objective-C when any line starts with `@interface`, `@protocol`, `@class`,
-`@import`, `#import`, `NS_ASSUME_NONNULL_BEGIN`, or `@property`, and C otherwise. Objective-C++
+`@import`, `#import`, `NS_ASSUME_NONNULL_BEGIN`, or `@property`; C++ when any line starts with `namespace`,
+`template`, `class`, `using namespace`, or an access section (`public:`); and C otherwise. Objective-C++
 (`.mm`) parses with the Objective-C grammar; when more than one declaration in five fails to parse
 (each method of an `@implementation` counts as one declaration), as it does wherever C++ namespaces,
 templates, or `::` appear, the file gets the heuristic checks instead, though its imports still
 come from the parse tree.
+
+zsh has no maintained grammar, so it parses with the bash grammar. zsh that is also valid bash (`setopt`,
+`typeset`, `[[ ]]` tests, `${0:A:h}`) parses cleanly and gets the parse-tree checks; a zsh file with any parse
+error, as zsh-only syntax such as `${(j:,:)array}`, a glob qualifier like `*.txt(N)`, or `$+commands[git]` causes,
+gets the heuristic checks instead, since the grammar's recovery from one such construct can swallow the rest of the
+file. Its `source` edges still come from the parse tree.
+
+SQL (`.sql`) parses with one grammar for every dialect it reads: PostgreSQL, MySQL and MariaDB, SQLite, and
+plain T-SQL. Before parsing, psql meta-commands (`\i`, `\set`), SQLite dot-commands (`.read`), MySQL `DELIMITER`
+lines, T-SQL's `GO`, dbt's Jinja tags, and PostgreSQL's anonymous `DO $$ … $$` blocks are read as comments, `;`, or
+blanks, so the statements around them parse. When more than half of a file's statements still fail to parse
+(routine and trigger definitions aside), as in T-SQL procedure scripts split by `GO`, MySQL procedures behind
+`DELIMITER //`, BigQuery, or SQLite triggers with `BEGIN … END` bodies, the file gets the heuristic checks instead,
+though its `\i` and `.read` edges still come from the file.
 
 ## Code smells
 
@@ -42,14 +60,14 @@ These run on every language.
 | `file-length` | A file's logical line count (blank and comment-only lines excluded) | warning | `maxLines` (500) |
 | `long-function` | A function's logical line count | warning | `maxLines` (40) |
 | `deep-nesting` | A line's indentation depth | warning | `maxDepth` (16), `indentWidth` (4) |
-| `long-lines` | A line's character count | warning | `maxLength` (120) |
+| `long-lines` | A line's character count | warning | `maxLength` (120); `ignorePatterns`: regexes exempting a line with a match anywhere, such as `[" https://"]` (none) |
 | `todo-density` | TODO/FIXME/HACK marker density across a file | warning | `maxPerHundredLines` (5) |
 | `duplicate-block` | A repeated block of lines within the same file, reported once per copied region | warning | `windowSize` (6) |
 | `commented-out-code` | A stretch of non-doc comment lines that reads as code, reported at its first line | warning | `minLines` (2) |
 | `redundant-comment` | A one-line comment that only restates the statement below it; off unless configured | warning | none |
 | `trailing-whitespace` | A line ending in a space or tab | warning | none |
 | `secret-looking-pattern` | A line matching a small set of credential-shaped patterns (OWASP A04:2025) | warning | none |
-| `inconsistent-indent` | A block indented by a different number of spaces than the file's other blocks, reported once per file (not Go or SQL) | warning | none |
+| `inconsistent-indent` | A block indented by a different number of spaces than the file's other blocks, reported once per file (not Go or SQL); with `width`, each code line indented by spaces that aren't a multiple of it, aligned continuation lines (and in C, a statement's lines before its `;` or brace) and lines inside a block comment aside | warning | `width`: the indentation unit every line's leading spaces must be a multiple of (none: compare blocks with each other) |
 | `hardcoded-ip` | An IPv4 address in a string literal, except loopback, `0.x`, link-local, multicast and netmasks, documentation ranges, versions, and test files (OWASP A02:2025) | warning | `allow`: address prefixes to accept (none) |
 | `duplicate-import` (Swift, TS/JS, Python, Go) | A module imported twice in one file | warning | none |
 | `unsorted-imports` (Swift, TS/JS, Python) | An import out of alphabetical order within its group; off unless configured | warning | none |
@@ -58,24 +76,26 @@ These run on every language.
 | `test-sleep` | A real sleep in a test file (`sleep`, `Thread.sleep`, `Task.sleep`, `time.Sleep`, `setTimeout` with a delay, `asyncio.sleep`) | warning | none |
 | `test-network-call` | A test calling a real network service (`URLSession.shared`, or `fetch`/`requests`/`http.Get`/`axios` with a non-local URL) | warning | none |
 | `test-real-clock` | A test reading the real clock (`Date()`, `Date.now`, `time.Now()`, `datetime.now()`); off unless configured | warning | none |
-| `missing-file-header` | A file that doesn't open with a header comment, or whose header doesn't match `pattern`; off unless configured | warning | `pattern`: a regex the header must contain (none) |
+| `missing-file-header` | A file that doesn't open with a header comment, or whose header doesn't match `pattern`, or, with `spdx`, has no `SPDX-License-Identifier:` line near its top (with `spdx` and no `pattern`, that line is all it needs, so a header may open with an include guard), unless `REUSE.toml` `[[annotations]]` or `.reuse/dep5` `Files:` stanzas at the repo root license it; off unless configured | warning | `pattern`: a regex the header must contain (none); `spdx`: require the SPDX line (`false`); `spdxLines`: how many lines from the top to look in (30) |
 | `abbreviation` | A declared name using a known abbreviation (`usrMgr`, `btnCnt`), less each language's idioms; off unless configured | warning | `allow`, `deny`: words, as `word` or `word=expansion` |
 | `forbidden-import` (Swift, TS/JS, Python, Go, Java, C/C++) | An import that `deny` forbids for the file's path, or that `allow` leaves out; does nothing until configured | warning | `deny`, `allow`: `"<glob>=<module>,<module>"` entries (a bare module list applies everywhere) |
+| `banned-function` | A call to a function `functions` bans, named as a whole identifier followed by `(`, outside comments and strings, not as a member (`.f(`, `->f(`, `::f(`) and not where it's declared or defined; the message names the replacement when one is given; does nothing until configured | warning | `functions`: an object mapping each banned name to its replacement (`""` for none), or a list of names; `languages`: language names or file extensions to check (all); `allowInMacros`: skip calls in a `#define`, the wrapper a project bans a function in favour of (`false`) |
+| `ticket-reference` | A ticket ID from an issue tracker that a `patterns` entry matches, such as a Jira key, anywhere in a file, comments and strings included, each distinct ID once per line; does nothing until configured | warning | `patterns`: regular expressions for the ticket formats to flag, such as `["\\b(?:PAY\|OPS)-[0-9]+\\b"]` (none) |
 | `path-traversal` | Request input (`req.params`, `request.args`, `r.URL.Query()`, …) reaching a path join or file call, on the same line or through a variable assigned within 10 lines (OWASP A01:2025) | warning | none |
 | `logged-secret` | A log or print call that writes a password, secret, API or private key, auth token, SSN, or card number (OWASP A09:2025) | warning | none |
-| `empty-catch` (Java, C++, PowerShell, C#/Kotlin/Dart files) | A `catch` block with nothing but whitespace inside; the parse-tree version covers Swift, TS/JS, Python, Go, and PHP (OWASP A10:2025) | warning | none |
+| `empty-catch` (C++, C#/Kotlin/Dart files, and PowerShell files the grammar can't read) | A `catch` block with nothing but whitespace inside; the parse-tree version covers Swift, TS/JS, Python, Go, PHP, Groovy, Java, and PowerShell (OWASP A10:2025) | warning | none |
 | `null-collection-return` (Swift, TS, Python, Java) | A function declared to return an optional or nullable collection (`-> [T]?`, `T[] \| null`, `Optional[List[T]]`, a Java `List`/`Map`/array) whose own body returns `nil`/`null`/`None` and never an empty one, unless its doc comment says what the null means; off unless configured | warning | none |
 | `shared-mutable-state` (Swift, Go; TS/JS and Python through `languages`) | A Swift global or `static var` outside an actor or global actor, a Go package-level `var` written by a function, a TS/JS module-level `let` reassigned in a file with async code, or a Python `global` in a threaded or asyncio file, with no lock, queue, or atomic in the file | warning | `languages` (`["swift", "go"]`) |
 | `missing-final-newline` | A non-empty file that doesn't end with a newline | warning | none |
-| `crlf-line-endings` | A file using Windows (CRLF) line endings, reported once per file | warning | none |
-| `mixed-indentation` | A file indenting some lines with tabs and others with spaces | warning | none |
+| `crlf-line-endings` | A file using Windows (CRLF) line endings, reported once per file; a `.bat` or `.cmd` batch file isn't checked | warning | none |
+| `mixed-indentation` | A file indenting some lines with tabs and others with spaces; a makefile's tab-indented recipe lines don't count | warning | none |
 | `consecutive-blank-lines` | A run of blank lines longer than the limit | warning | `maxBlankLines` (2) |
 | `weak-crypto` | MD5, SHA-1, DES, or ECB mode; DES and ECB only as cipher names (`DES`, `MODE_ECB`, `des-ede3`, `aes-128-ecb`), so the word "des" in prose isn't one (OWASP A04:2025) | warning | none |
 | `disabled-tls-verification` | `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, `verify=False`, `InsecureSkipVerify: true`, `curl -k` (OWASP A04:2025) | warning | none |
 | `insecure-http-url` | A plain `http://` URL, except localhost, `.local`/`.test`/`.example`/`.invalid` hosts, the reserved `example.com`, `example.org`, and `example.net`, `host.docker.internal`, single-label hosts such as a Docker service (`http://wordpress`, `http://ollama:11434`), DTDs, and XML namespaces, including any `xmlns` declaration (OWASP A02:2025) | warning | none |
 | `sql-string-building` | SQL built by concatenation or interpolation (`"SELECT … " + x`, `${x}`, `\(x)`, f-strings) (OWASP A05:2025) | warning | none |
-| `unpinned-dependency` | A `package.json`, `Cargo.toml`, `Package.swift`, or `composer.json` dependency without a reproducible version: `*`/`latest`/an unbounded `>=` range, a Composer development branch (`dev-main`, `2.x-dev`) not pinned with `#<commit>`, a git source without a commit, a tarball URL, a Cargo `git` dependency without `rev`, or a SwiftPM `branch:` (OWASP A03:2025) | warning | none |
-| `pipe-to-shell` | A download piped straight into a shell or interpreter (`curl … \| sh`, `bash <(curl …)`, `irm … \| iex`) in scripts, Dockerfiles, Makefiles, and YAML; not Markdown (OWASP A03:2025) | warning | none |
+| `unpinned-dependency` | A `package.json`, `Cargo.toml`, `Package.swift`, `composer.json`, or Gradle build script (`*.gradle`, `*.gradle.kts`) dependency without a reproducible version: `*`/`latest`/an unbounded `>=` range, a Composer development branch (`dev-main`, `2.x-dev`) not pinned with `#<commit>`, a git source without a commit, a tarball URL, a Cargo `git` dependency without `rev`, a SwiftPM `branch:`, a Gradle dynamic version (`+`, `1.+`, `latest.release`, `latest.integration`) or range (`[1.0,2.0)`), or a `-SNAPSHOT` in a Gradle release build (OWASP A03:2025) | warning | none |
+| `pipe-to-shell` | A download piped straight into a shell or interpreter (`curl … \| sh`, `bash <(curl …)`, `irm … \| iex`) in scripts, Dockerfiles, Makefiles, YAML, Jenkinsfiles, and Groovy and Gradle files; not Markdown (OWASP A03:2025) | warning | none |
 | `unpinned-ci-action` | A GitHub Actions `uses:` not pinned to a 40-character commit SHA, in `.github/workflows/*.yml` and `action.yml`; off unless configured (OWASP A03:2025) | info | none |
 
 `unpinned-dependency` reads each manifest when it's checked: `package.json` with `JSONSerialization`
@@ -83,7 +103,20 @@ These run on every language.
 `Cargo.toml` and `Package.swift` line by line. Ordinary ranges such as `^1.2.3` are fine, since the
 lockfile pins them. A Cargo `tag` is accepted, as the conventional pin for an unreleased crate whose
 commit `Cargo.lock` records; `branch` or no ref is flagged. Cargo dotted keys (`foo.git = …`) and
-multi-line inline tables aren't read. `pipe-to-shell` skips comment lines and fetches without a concrete
+multi-line inline tables aren't read. Gradle build scripts, Groovy (`build.gradle`, `*.gradle`) and
+Kotlin (`*.gradle.kts`), are read line by line: the string notation (`implementation 'g:a:1.+'`,
+`implementation("g:a:1.+")`, also inside `platform(…)`) and the map notation (`group: 'g', name: 'a',
+version: '1.+'`, or Kotlin's `name = "a", version = "1.+"`) under any configuration (`implementation`, `api`,
+`compileOnly`, `runtimeOnly`, `classpath`, `kapt`, `ksp`, `annotationProcessor`, and prefixed forms such as
+`testImplementation`). A script that turns on `dependencyLocking` has its dynamic versions pinned by the
+lockfile, so they aren't flagged. A `-SNAPSHOT` is flagged only when the script sets its own release
+`version` (not a snapshot); a version set in `gradle.properties` isn't read. A dependency with no version
+(managed by a platform or BOM) or one from a variable (`$kotlinVersion`) isn't judged, and a version catalog
+(`libs.versions.toml`) isn't read. A Maven `pom.xml` is read as XML: every `<version>` of a dependency, plugin,
+extension, or parent, which is flagged when it's a range (`[1.0,2.0)`) or `LATEST`/`RELEASE`, or a `-SNAPSHOT`
+when the project's own version (or else its parent's) is a release. A `${property}` the pom's `<properties>` set
+is checked as its value; one the pom doesn't set is skipped, as is a version a parent or BOM manages.
+`pipe-to-shell` skips comment lines and fetches without a concrete
 source (`curl <url> | sh` in help text); silence a deliberate one with
 `# bouncer:disable-line pipe-to-shell`. `review` walks the workflows and actions inside `.github`
 for `pipe-to-shell` and `unpinned-ci-action` only, so their YAML gets no other findings; a workflow
@@ -137,7 +170,7 @@ These six come from the design-pattern and code-quality catalog taught in OSU CS
 | Rule ID | Checks | Default severity | Parameters |
 |---|---|---|---|
 | `cyclomatic-complexity` | A function's branch count (an approximation of McCabe complexity) | warning | `max` (10) |
-| `naming-convention` | A declaration's name against its language's expected pattern; a function held in an object literal's key isn't checked, since keys often follow an outside contract such as a route or API field | warning | none (patterns are built in per language) |
+| `naming-convention` | A declaration's name against its language's expected pattern; a function held in an object literal's key isn't checked, since keys often follow an outside contract such as a route or API field | warning | none (patterns are built in per language), except PowerShell's `approvedVerbs` (false) |
 | `high-coupling` | A file's import/using/require count, as a coupling proxy | warning | `maxImports` (15) |
 | `switch-on-type-smell` | A switch/match statement's branch count | warning | `maxBranches` (6) |
 | `missing-documentation` | Whether a declaration has a doc comment | warning | `scope` (`public`), see below |
@@ -183,7 +216,7 @@ envy, temporary field) and the doc-completeness rules aren't mapped for Objectiv
 | `else-after-return` | An `else` after a branch that always returns, throws, breaks, or continues | warning | none |
 | `global-mutable-state` | A stored top-level or `static var`, a top-level `let`/`var` in TS/JS, Python's `global`, a Go package `var` | warning | none |
 | `long-message-chain` | A chain of calls such as `a.b().c().d()` (Law of Demeter) | warning | `maxCalls` (5) |
-| `test-without-assertions` | A test (`test…`/`@Test` in Swift, `it`/`test` callbacks in TS/JS, `test_` in Python, `Test…` in Go) that never asserts | warning | none |
+| `test-without-assertions` | A test (`test…`/`@Test` in Swift, `it`/`test` callbacks in TS/JS, `test_` in Python, `Test…` in Go, Pester `It` blocks in PowerShell) that never asserts | warning | none |
 | `short-identifier` | A variable or parameter name shorter than the minimum, except `i`, `j`, `k`, `x`, `y`, `z`, `e`, `n`, `t`, `_`, `id`, `ok` | warning | `minLength` (2) |
 | `negated-boolean-name` | A name like `isNotReady` or `notFound` | warning | none |
 | `hungarian-notation` | A name with a type prefix, such as `strName`, `bIsOpen`, `arrItems`, `m_value` | warning | none |
@@ -343,7 +376,10 @@ TypeScript and JavaScript count only a `/** */` JSDoc comment as documentation, 
 the declaration or the `export`/`const` that wraps it. Anonymous inline callbacks are never
 flagged, since there's nothing to name in a doc comment; they still count toward
 `long-function` and `cyclomatic-complexity`. Functions exported through a separate
-`export { name }` list are treated as internal. Every other language always behaves as `scope: all`, since a heuristic pass over the
+`export { name }` list are treated as internal. Java reads its access modifiers: `public` is public,
+`protected` and package-private (no modifier) are internal, and `private` is private; an interface's members are
+public, and an anonymous class's are private. A Javadoc `/** */` comment documents a declaration from directly above
+its annotations. Every other language always behaves as `scope: all`, since a heuristic pass over the
 text can't determine access level reliably enough to filter on it.
 
 ## Per-language extras
@@ -353,9 +389,10 @@ mistake in that language, layered on top of the shared rules above:
 
 | Language | Rule ID | Checks |
 |---|---|---|
-| bash/zsh | `shell-unquoted-variable` | An unquoted `$variable` expansion |
+| bash/zsh | `shell-unquoted-variable` | An unquoted `$variable` expansion between spaces; from the parse tree, also one an `rm`, `mv`, `cp`, `chmod`, or `chown` takes as part of a word (`rm -rf $dir/build`) |
 | bash/zsh | `shell-eval-usage` | `eval` usage (OWASP A05:2025) |
 | bash/zsh | `shell-debug-trace` | `set -x` tracing left on |
+| bash/zsh | `shell-unchecked-cd` | A `cd` or `pushd` whose failure nothing checks (no `|| exit`, `&&`, or `if`), in a script without `set -e` |
 | Python | `python-bare-except` | A bare `except:` clause (OWASP A10:2025) |
 | Python | `python-mutable-default-arg` | A mutable (`[]`/`{}`) default argument |
 | Python | `python-debug-print` | A `print(...)` statement, except in a program: a file with a top-level `if __name__ == "__main__":` guard or a `python` shebang, whose prints are its output |
@@ -389,19 +426,28 @@ mistake in that language, layered on top of the shared rules above:
 | C | `c-unsafe-string-function` | `strcpy`/`strcat`/`sprintf` (OWASP A05:2025) |
 | PowerShell | `powershell-invoke-expression` | `Invoke-Expression`/`iex` usage (OWASP A05:2025) |
 | PowerShell | `powershell-plaintext-password` | `-AsPlainText` password conversion (OWASP A07:2025) |
+| PowerShell | `powershell-command-injection` | A command line built from strings (`"…$x…"`, `+`, `-f`) handed to `cmd`, `powershell`, `pwsh`, `bash`, or `sh`, directly, with `&`, or through `Start-Process`, or a non-constant string given to `[scriptblock]::Create` or `$ExecutionContext.InvokeCommand.ExpandString` (OWASP A05:2025) |
+| PowerShell | `skipped-test` | A Pester `It`, `Describe`, or `Context` with `-Skip` or `-Pending`, or `Set-ItResult -Skipped` |
 | C++ | `cpp-raw-new-delete` | Raw `new`/`delete` instead of a smart pointer |
 | C++ | `cpp-using-namespace-std` | File-scope `using namespace std;` |
+| C, C++ | `c-command-injection` | `system`/`popen` (or `std::system`, `_popen`) given a command that isn't a string literal (OWASP A05:2025) |
+| C, C++ | `c-format-string` | A `printf`-family call (`printf`, `fprintf`, `dprintf`, `sprintf`, `snprintf`, `syslog`) whose format is its last argument and isn't a string literal, as in `printf(message)` (OWASP A05:2025) |
 | Java | `java-generic-exception-catch` | Catching `Exception`/`Throwable` broadly (OWASP A10:2025) |
-| Java | `java-print-stack-trace` | `.printStackTrace()` instead of a logger |
+| Java | `java-print-stack-trace` | `.printStackTrace()` (or to `System.out`/`System.err`) instead of a logger, outside test code |
 | Java | `java-system-out` | `System.out`/`System.err` printing |
+| Java | `java-command-execution` | `Runtime.exec(…)` or `new ProcessBuilder(…)` given a command concatenated or formatted from strings, or a shell (`sh -c`, `cmd /c`) given anything but literals (OWASP A05:2025) |
+| Java | `java-xxe` | A `DocumentBuilderFactory`, `SAXParserFactory`, `XMLInputFactory`, `TransformerFactory`, or `SchemaFactory` created in a method that never turns off DTDs or external entities (OWASP A02:2025) |
 | Java | `skipped-test` | `@Disabled`/`@Ignore` |
 | Go | `go-discarded-return-value` | A return value discarded with `_ =`, from a function, package, or method call such as `_ = os.Remove(path)` |
 | Go | `go-panic-usage` | `panic()` usage |
 | Go | `go-debug-print` | A `fmt.Print`/`Println`/`Printf` statement |
 | Go | `go-shell-injection` | `exec.Command("sh", "-c", …)` (OWASP A05:2025) |
 | Go | `skipped-test` | `t.Skip`/`t.Skipf`/`t.SkipNow` |
-| SQL | `sql-select-star` | `SELECT *` instead of named columns |
-| SQL | `sql-missing-where` | `UPDATE`/`DELETE` with no `WHERE` clause (OWASP A05:2025) |
+| SQL | `sql-select-star` | `SELECT *` instead of named columns, in a query, a view, or a routine body, written on one line or several; `t.*`, `COUNT(*)`, and `EXISTS (SELECT * …)` aren't flagged |
+| SQL | `sql-missing-where` | `UPDATE`/`DELETE` with no `WHERE` clause, read whole across lines and comments, behind a `WITH`, and with `UPDATE … FROM … WHERE` or `WHERE CURRENT OF` counted as filtered (OWASP A05:2025) |
+| SQL | `sql-broad-grant` | `GRANT ALL [PRIVILEGES]`, or a `GRANT` to `PUBLIC` (OWASP A01:2025) |
+| SQL | `sql-string-building` | Dynamic SQL run from a string built by concatenation: PL/pgSQL `EXECUTE 'DELETE FROM ' \|\| t`, a `format('%s')` query, T-SQL `EXEC(@sql)` or `sp_executesql @sql` after `SET @sql = '…' + @x`, MySQL `PREPARE … FROM` a `CONCAT(…)` |
+| SQL | `sql-nested-subquery` | A subquery nested more than `max` (3) levels deep; off unless configured |
 | Swift | `swift-shell-injection` | A `Process` running a shell with `-c` and an interpolated command string (OWASP A05:2025) |
 | TypeScript/JavaScript | `insecure-random` | `Math.random()` feeding a token, ID, secret, password, nonce, salt, or session value (OWASP A04:2025) |
 | Python | `insecure-random` | The `random` module feeding a token, ID, secret, or password (OWASP A04:2025) |
@@ -430,6 +476,10 @@ mistake in that language, layered on top of the shared rules above:
 | PHP | `sql-string-building` | A double-quoted `SELECT … FROM`/`INSERT INTO`/`UPDATE … SET`/`DELETE FROM` string interpolating `$x` or `{$x}`, one concatenated with `. $x`, or `mysqli_query`/`pg_query`/`->query(`/`->exec(` given such a string or a superglobal (OWASP A05:2025) |
 | PHP | `path-traversal` | `include`/`require`(`_once`) of a path holding a variable or superglobal (OWASP A01:2025) |
 | PHP | `disabled-tls-verification` | `CURLOPT_SSL_VERIFYPEER`/`CURLOPT_SSL_VERIFYHOST` set to `false` or `0` (in `curl_setopt` or an options array), or `'verify'`/`'verify_peer'`/`'verify_peer_name'`/`'verify_host' => false` (OWASP A04:2025) |
+| Groovy | `groovy-debug-print` | `println`, `print`, or `printf` (bare, or on `System.out`/`System.err`) left in application code; not in tests or scripts |
+| Groovy | `groovy-eval` | `Eval.me`/`x`/`xy`/`xyz`, `GroovyShell` `evaluate`/`parse`/`run`, or `GroovyClassLoader.parseClass` given code that isn't a plain string literal (OWASP A05:2025) |
+| Groovy | `groovy-command-execution` | `.execute()` on an interpolated GString, a concatenated string, a variable holding one or named like a command (`cmd`), or a list whose program isn't a literal or that runs a shell with a non-literal argument (OWASP A05:2025) |
+| Groovy | `jenkins-sh-interpolation` | An `sh`, `bat`, `powershell`, or `pwsh` step whose double-quoted script interpolates `params.*`, or a variable an enclosing `withCredentials` binds; use single quotes and let the shell expand it (OWASP A05:2025) |
 
 Most of these are declarative pattern rules, the same mechanism `customRules` in your own
 `.bouncer` file uses; see <doc:Configuration>. Adding one for a language that doesn't have it
@@ -532,6 +582,172 @@ Vendor namespaces, `psr-0`, `classmap`, and `files` autoload entries add no edge
 `composer.json` means no `use` edges. `unused-export` isn't mapped for PHP, since a class in the same namespace needs no
 `use`.
 
+The Groovy checks read the parse tree. `groovy-debug-print` treats as test code files under `src/test/` (or any
+`src/…Test…/` folder) or a `test/` or `tests/` folder, and files named `*Spec.groovy`, `*Test.groovy`, or
+`*Tests.groovy`; and as scripts, whose prints are their output, `.gradle` and `.gsh` files, `Jenkinsfile`s, files
+that declare no class, interface, trait, enum, or record, and files declaring a `static main`. A `print` called on
+anything but `System.out` or `System.err` is someone else's method and isn't flagged. `groovy-eval` takes `Eval`'s
+last argument as the code and an engine method's first; it knows a `GroovyShell` or `GroovyClassLoader` created on
+the spot (`new GroovyShell().evaluate(code)`), or a variable, field, or parameter of that type or created with `new`
+in the same file. `groovy-command-execution` checks `.execute()` with no arguments or with an environment and folder,
+so JDBC's `statement.execute(sql)` and an executor's `execute(task)` aren't read; it follows a variable to what the
+file assigns it (two steps deep), and when the file never assigns it, judges it by a name ending in `cmd`, `command`,
+or `commandLine`. A list with a literal program and variable arguments (`['git', 'log', ref].execute()`) passes them
+without a shell, so it's the fix rather than a finding, unless the program is a shell. `jenkins-sh-interpolation`
+reads a step's first argument or its `script:` argument, and the `…Variable:` names (`variable`,
+`usernameVariable`, `passwordVariable`, …) of every `withCredentials` around it; a single-quoted script has no
+interpolation, so it's never flagged. A step interpolating `params` is an injection; a step interpolating a
+credential also leaks it into the process list and build log, and both are reported under OWASP A05:2025.
+
+The Java checks read the parse tree. Methods, constructors (measured as `constructor`), a record's compact
+constructor, and lambdas are functions; an anonymous class's methods are measured too, though the class isn't a type
+of its own. A `switch`'s `default` isn't a branch, and a pattern case's `when` guard is one. Tests are methods
+annotated `@Test` (JUnit 4 and 5, TestNG), `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory`, or
+`@TestTemplate` in test code: files under `src/test/` (or any `src/…Test…/` folder) or a `test/` or `tests/`
+folder, and files named `*Test.java`, `*Tests.java`, or `*IT.java`. `java-print-stack-trace` skips that test code.
+`java-command-execution` follows a variable to what its method assigns it (two steps deep); a `Runtime` is
+`Runtime.getRuntime()` or a field, variable, or parameter of that type. `java-xxe` accepts any setting in the same
+method that turns off DTDs, external entities, or external access (`disallow-doctype-decl`, the
+`external-general-entities` features, `ACCESS_EXTERNAL_DTD`, `SUPPORT_DTD`, `IS_SUPPORTING_EXTERNAL_ENTITIES`,
+`FEATURE_SECURE_PROCESSING`). The project pass links Java and Groovy imports both ways through package and class
+names under `src/<source set>/java` and `src/<source set>/groovy` roots at any depth, so Maven and Gradle modules
+count. `unused-private-symbol` skips annotated members and the members serialization calls by name.
+
+C and C++ are parsed with tree-sitter too, and get the shared parse-tree rules. A C function, and in C++ a method
+defined in its class or out of line (`void Widget::resize(int n)`, measured as `resize`), a template's function, an
+operator (`operator==`), a constructor, and a destructor (measured as `constructor` and `destructor`) are functions,
+named through their nested declarators; C++ lambdas are nested functions, for `long-closure`. Structs, unions, and
+enums with a body are types (an anonymous one takes its `typedef`'s name), and in C++ classes too; a namespace isn't
+one, and only a class is a class for `data-class`, `god-class`, and `lack-of-cohesion`, where a method reaches a
+field as `this->x` or by its bare name. `if`/`else`, the loops (C++'s range `for` included), each `case`, the
+ternary, C++'s `catch`, and `&&`/`||` are the branches, and C++'s `empty-catch` comes from the parse tree rather
+than the text rule. A `/** */` or `///` comment directly above (or above its `template <…>`) documents a
+declaration. A C function is public unless `static`; a C++ member takes its class's `public:`, `protected:`
+(internal), or `private:` section, with a `class`'s members private and a `struct`'s public until one is written,
+a method defined out of line is internal (its class declares, and documents, it), and a function in an anonymous
+namespace or declared by a test macro is private. `naming-convention` accepts any identifier for C functions and
+types and C++ functions (operators included), and PascalCase or snake_case C++ types. Tests are GoogleTest's
+`TEST`, `TEST_F`, `TEST_P`, and `TYPED_TEST` functions, and the block after a Catch2 or doctest `TEST_CASE` or
+`SCENARIO`, asserting with `EXPECT_…`, `ASSERT_…`, `REQUIRE…`, or `CHECK…`; in C, `test…` functions under a
+`test/` or `tests/` folder or in a `test_*.c` or `*_test.c` file, asserting with Unity's, CMocka's, Check's, or
+CUnit's macros or `assert`. Numbers named by a declaration, an assignment, a `case` label, an enumerator, an
+initializer, an array size, a bit-field width, or a C++ default argument or template argument aren't magic.
+
+C leans on the preprocessor, and the grammar reads code it can't expand as best it can. A definition with no
+function declarator, or with a macro call glued to its declarator (`DECLARE(a) DECLARE(b) int f(void) { … }`), isn't
+measured as a function, and a lone macro name before a declaration (`API_EXPORT int f(void)`) doesn't break it. When
+more than a third of a file's declarations fail to parse otherwise (an `#if` block, include guard, namespace, or
+`extern "C"` is opened to the declarations inside it, and a macro call standing alone isn't one), the file gets the
+heuristic checks instead, though its includes still come from the parse tree. `c-command-injection` and
+`c-format-string` read the parse tree: a string literal, an all-caps macro, or a translation lookup (`_("…")`,
+`gettext`) is constant text, `system(NULL)` only asks whether a shell exists, and a format followed by its own
+arguments, or any `v…printf`, is a wrapper passing its format along, so none of those is flagged.
+
+C and C++ project graphs have one node per header and source pair (`list.h` beside `list.c`), as Objective-C's do.
+A quoted `#include` resolves beside the including file, then under an `include/` or `src/` folder or at the top of
+each folder above it up to the repository root, then to the one file in the project with that path suffix; an
+angle-bracket `#include <…>` is the system's or a package's. So `import-cycle` and `high-fan-out` cover C and C++,
+and the inheritance rules read each C++ class's base classes. `duplicate-code` reads C++'s raw strings
+(`R"(…)"`) as one literal.
+
+The shell checks read the parse tree. `shell-unchecked-cd` counts a `cd` as checked when it's the left side of `&&` or
+`||` (`cd "$dir" || exit`, `cd build && make`) or an `if`, `elif`, `while`, or `until` condition (`if ! cd "$dir"`),
+looked through `!` and redirections; a bare `cd` (home) isn't flagged, and a script that runs `set -e` (alone or as
+`set -euo pipefail`), `set -o errexit`, `setopt err_exit`, or `-e` on its `#!` line has every `cd` checked for it.
+`shell-unquoted-variable` runs as a text pattern on every shell line; the parse tree adds unquoted expansions (`$x`,
+`${x}`, `$1`, `$@`, but not `$#`, `$?`, or `${#x}`) that `rm`, `mv`, `cp`, `chmod`, or `chown` (directly or after
+`sudo`) takes as an argument or inside one, on lines the pattern doesn't already flag. zsh doesn't split or glob an
+expansion unless told to, so the parse-tree part skips `.zsh` files. Magic numbers in shell code are the ones a test
+compares or a C-style `for` bounds (`[[ $tries -gt 5 ]]`, `(( n > 99 ))`); a command's arguments (`exit 3`,
+`sleep 30`), assignments, redirections, `case` patterns, `for` lists, and `${x:0:8}` slices name theirs.
+
+PowerShell's functions are `function` and `filter` definitions, advanced ones with `[CmdletBinding()]` and a
+`param()` block included, and class methods and constructors (a constructor is measured as `new`); a script block is
+an anonymous closure, so a short `ForEach-Object { … }` or `Where-Object { … }` block is nothing while a long one is a
+`long-closure`, and Pester's `Describe`, `Context`, `It`, and setup blocks aren't measured as closures at all. `class`
+and `enum` are the types. `if` and `elseif`, each `switch` clause but `default`, the loops, `catch`, `trap`, `-and`
+and `-or`, and PowerShell 7's `&&` and `||` are the branches; `return`, `throw`, `exit`, `break`, and `continue`
+make what follows unreachable, and `empty-catch` comes from the parse tree. Locals are the variables a function
+assigns, `$script:`, `$global:`, `$env:`, and `$this.` targets aside. Comment-based help (`<# .SYNOPSIS … #>`) above a
+function, with at most one blank line between, or inside its body, or any comment directly above, documents it.
+`naming-convention` expects a `Verb-Noun` function (`Get-Item`) and PascalCase methods and types; with its
+`approvedVerbs` parameter on, a function whose verb isn't on PowerShell's approved list (`Get-Verb`) is flagged too.
+Tests are the `It` blocks in a `*.Tests.ps1` file, asserting with `Should` or `Assert-MockCalled`. Magic numbers are
+the ones a condition compares (`if ($tries -gt 5)`) or a `for` bounds; a command's arguments (`Start-Sleep -Seconds
+30`), method arguments, assignments, parameter defaults, attribute arguments, hashtable entries, `switch` clauses,
+output values, and `return` or `exit` codes name theirs. A `.psd1` manifest is a hashtable, so it parses cleanly
+and trips nothing but the text rules, such as secrets. The grammar doesn't know PowerShell 7's `?:` ternary and
+breaks only the statement around one; when more than one statement in four (counting each statement in a function's,
+script block's, or class's body) fails to parse, the file gets the heuristic checks instead, with the text
+`empty-catch`. `powershell-command-injection` reads the parse tree: a string interpolating only `$PSScriptRoot`,
+`$PSHOME`, or `$PSCommandPath`, separate arguments, and a program that isn't a shell aren't flagged, and
+`Invoke-Expression` is left to `powershell-invoke-expression`. Dot-sourcing (`. ./lib.ps1`, `. $PSScriptRoot/lib.ps1`)
+and `Import-Module` of a literal or `$PSScriptRoot`-relative path are import edges, resolved from the script's folder
+and then the repository root, a module folder to its own `.psm1` or `.psd1`; `duplicate-code` reads `#` and `<# #>`
+comments, backtick escapes, and `@"…"@` and `@'…'@` here-strings.
+
+
+SQL's functions are its routines: `CREATE [OR REPLACE] FUNCTION` and `CREATE PROCEDURE`, named by the last part of
+their name (`dbo.archive` is `archive`), with their declared arguments as parameters. A trigger isn't one, since
+the grammar reads no body for it, and a table isn't a class. Branches are each `CASE` arm's `WHEN` and each `AND`
+and `OR`, though not `BETWEEN … AND`. The grammar reads SQL, not the procedural code routine bodies are often
+written in, so a PL/pgSQL, MySQL, or T-SQL body it can't read has its branches counted from its text instead: `IF`,
+`ELSIF`, `WHEN`, `WHILE`, `REPEAT`, `FOR … IN`, `AND`, and `OR`, outside comments and strings. A body written as a
+`'…'` string is measured for size, but its branches aren't counted. A `--` or `/* */` comment on the line just above
+a `CREATE` documents it, any routine name passes `naming-convention`, and numbers are data, so `magic-number` doesn't
+run. `sql-missing-where` and `sql-select-star` read the parse tree, and their text patterns still run on the lines
+of any statement the grammar couldn't read. `sql-string-building` follows a variable holding the query to what's
+assigned to it in the same routine; values passed with `USING` or `sp_executesql` parameters, and names quoted with
+`quote_ident`, `format('%I')`, or `QUOTENAME`, are safe. psql's `\i`, `\include`, `\ir`, and `\include_relative`, and
+SQLite's `.read`, of a literal path are import edges, resolved from the script's folder and then the repository
+root, so `import-cycle` and `high-fan-out` cover SQL scripts, and `duplicate-code` reads SQL's `''` escapes,
+`"quoted"` and `` `quoted` `` names, `$tag$ … $tag$` strings, and keywords in any case.
+
+## C style
+
+These enforce a strict C house style, such as a C89 code base's. Each is off unless configured, so a project turns
+on the ones its guidelines ask for (a per-path setting can limit them to some folders). They run on C files and,
+except `c-cpp-comment`, on C++ files too.
+
+| Rule ID | Checks | Default severity | Parameters |
+|---|---|---|---|
+| `c-cpp-comment` | A `//` comment in a C file; off unless configured | warning | `standard` (`c89`: every one; `c99`: only one a trailing backslash continues onto the next line) |
+| `c-else-placement` | An `else` (or `else if`) on the wrong line for its `if` block's `}`; off unless configured | warning | `style` (`same-line`, `} else`; or `new-line`, `else` below the `}`) |
+| `c-call-paren-spacing` | A space between a function's name and its `(` in a call, as in `run (x)`, or a declaration; and the space after `if`, `while`, `for`, `switch`; off unless configured | warning | `declarations` (true), `keywordParenSpace` (`any`; or `none`, `if(x)`; or `one`, `if (x)`), `keywords` (`if`, `while`, `for`, `switch`; `sizeof` may be added) |
+| `c-explicit-null-comparison` | `x == NULL`, `x != NULL`, or `NULL == x` as a condition, rather than `if(!x)` or `if(x)`; off unless configured | warning | `nullNames` (`NULL`, `nullptr`); `statements`: the conditions checked (`if`, `while`, `do`, `for`, `ternary`) |
+| `c-assignment-in-condition` | An assignment (`=`, `+=`, …) inside an `if`, `while`, `do … while`, or `for` condition; off unless configured | warning | `allowParenthesized` (true: `while((c = getc(f)) != EOF)` is allowed); `statements`: the conditions checked (`if`, `while`, `do`, `for`) |
+| `c-one-statement-per-line` | Two statements on one line, an unbraced body on its `if`, `else`, loop, or `do` line (`if(x) return;`), or a statement on its block's `{` line; off unless configured | warning | `allowSameLineBody` (false) |
+| `c-operator-spacing` | A binary or assignment operator, or a declaration's `=`, without a space or line break on each side, as in `a=b+1`; off unless configured | warning | `ignoredOperators` (none) |
+| `c-cast-spacing` | A space after a cast's `)`, as in `(int) x`; off unless configured | warning | `space` (`none`; or `one`, exactly one space) |
+| `c-parenthesized-return` | A `return` whose whole value is in parentheses, as in `return (x);`; off unless configured | warning | `allowExpressions` (false: with true, only a lone name or literal in parentheses is flagged, not `return (a == b);`) |
+| `c-sizeof-parens` | `sizeof` of an expression without parentheses, as in `sizeof x` or `sizeof *p`; off unless configured | warning | none |
+| `c-typedef-struct` | A `typedef` naming a struct type, as in `typedef struct node node_t;`, where a style writes `struct node`; off unless configured | warning | `namedOnly` (false: an anonymous struct's typedef is flagged too) |
+| `c-os-ifdef` | An `#ifdef`, `#ifndef`, `#if`, or `#elif` testing an operating system, compiler, or CPU macro (`_WIN32`, `__APPLE__`, `__linux__`, `_MSC_VER`, …) rather than a feature macro (`HAVE_…`); off unless configured | warning | `macros` (the built-in list; `X*` matches a prefix), `extraMacros` (none), `allowedPrefixes` (none) |
+| `c-banned-format-specifier` | A listed conversion in a `printf`- or `scanf`-family format, such as `%n`; off unless configured | warning | `specifiers` (`%n`), `functions` (the `printf` and `scanf` families and `syslog`) |
+
+The C style rules read the parse tree, and the text between its nodes where the tree drops what they judge
+(whitespace and line breaks); a file that falls back to the heuristic checks isn't style-checked, and neither is
+code the parser misread: a node holding, beside, or inside a parse error, one after a declaration the parser had
+to invent a `;` for (as behind an unknown macro such as `UNITTEST`), or an expression statement outside any
+function (as `CURL_EXTERN CURLcode run(CURL *curl);` reads to the grammar). Only C code is
+read, so a macro's body (`#define`) isn't checked, while code inside `#if` blocks is. `c-else-placement` skips an
+`if` whose body has no braces, and an `else` with a comment between it and the `}`. `c-call-paren-spacing` skips a
+callee or declarator in parentheses (`(*handler) (x)`), and a keyword not followed by `(` (`sizeof x`,
+`if constexpr`). `c-explicit-null-comparison` flags only a comparison whose value is tested: an `if`, `while`,
+`do`, `for`, or `?:` condition, or a parenthesized, negated, `&&`, or `||` part of one, so `return p != NULL;`
+isn't. `c-assignment-in-condition` skips a `for` loop's initializer and update. `c-one-statement-per-line`
+skips an `else if` and an empty `;` body (`while(*p++);`). `c-operator-spacing` leaves unary operators, `->` and
+`.`, a declarator's `*`, and `#include` paths alone, and checks `#if` conditions. `c-operator-spacing` also skips a parenthesized lone name right
+against `-`, `+`, `*`, or `&` (`(DWORD)-1`), likely a cast the parser misread. `c-cast-spacing` skips a cast
+to a bare type name of a value starting with `-`, `+`, `*`, or `&` (`(len) - 1`), which may be a misread
+subtraction, and a cast followed by a line break. `c-sizeof-parens` skips C++'s `sizeof...(T)`. `c-typedef-struct` skips a typedef of a pointer or
+function type built on a struct (`typedef struct node *node_ptr;`). `c-os-ifdef` reports each directive once, at
+its first listed macro, and never flags one starting with an `allowedPrefixes` entry, so `macros: ["_*", "__*"]`
+with `allowedPrefixes: ["__cplusplus", "__STDC"]` flags every reserved macro but those.
+`c-banned-format-specifier` reads a call's first string-literal argument, so a project's own wrapper
+(`log_info(ctx, "%zu", n)`) is read once `functions` names it; an entry with a length modifier (`%zu`) matches
+exactly, and one without (`%n`) matches any modifier (`%hn`).
+
 ## Project rules
 
 These look across files, using each file's imports and exports. `bouncer review` runs them;
@@ -629,7 +845,11 @@ Python's `:`, a shell `then`/`do`/`else`), skipping blocks opened on continuatio
 an open bracket, comments, multi-line strings, and tab-indented lines (those are
 `mixed-indentation`'s). The most common step is the file's width; it reports the first block that
 differs, once per file, only when that width covers at least two blocks and more than the others
-combined. `hardcoded-ip` only looks inside quoted strings on code lines and skips test, fixture,
+combined. With `width` set (such as `2`), it checks every code line instead, reporting each one whose
+leading spaces aren't a multiple of `width`; lines inside an open parenthesis or bracket, and lines
+continuing the one above (after a trailing comma, operator, or ternary `:`, or starting with a
+closing bracket or operator), are alignment and are skipped, so arguments aligned under an opening
+parenthesis never count. `hardcoded-ip` only looks inside quoted strings on code lines and skips test, fixture,
 and mock files. It still flags private ranges (`10.x`, `172.16–31.x`, `192.168.x`), which are
 deployment details too; list prefixes such as `"10."` in `allow` to accept them. IPv6 isn't
 checked. `insecure-random` needs the random value to be assigned to a token-, ID-, or
@@ -769,6 +989,56 @@ base, by name in line order, and reports those left over; a new file gets one fi
 its symbols. Conformance members (`encode`, `hash`, `description`, `debugDescription`, `body`,
 `id`) and test files are skipped. Turn it on for library repos that review API growth.
 
+## Commit messages
+
+`bouncer commit-msg` runs these on a commit message, never on source files: the message file a git `commit-msg`
+hook is handed, standard input, or every message in a `--range` of commits (see <doc:GettingStarted>). Only
+`commit-blank-line` runs until configured, since commit conventions differ between projects; turn on the ones a
+project follows, and set their severity to `error` so the hook blocks the commit.
+
+| Rule ID | Checks | Default severity | Parameters |
+|---|---|---|---|
+| `commit-subject-format` | A subject that doesn't match the project's pattern, such as `^[a-z0-9][a-z0-9_./+-]*: [a-z]` for `area: description`; off unless configured | warning | `pattern` (none), `hint` (none): the format in words, shown instead of the pattern |
+| `commit-subject-length` | A subject over a character limit; off unless configured | warning | `maxLength` (72) |
+| `commit-subject-period` | A subject ending in a period (an ellipsis is fine); off unless configured | warning | none |
+| `commit-imperative-mood` | A description starting with a past-tense, `-ing`, or third-person verb (`added`, `fixing`, `changes`) instead of the imperative (`add`, `fix`, `change`), after any `area:` or `type(scope):` prefix; off unless configured | warning | `allow` (none): words never to flag |
+| `commit-blank-line` | A second line that isn't blank, so the subject runs into the body | warning | none |
+| `commit-body-wrap` | A body line over a character limit, apart from trailers, lines with a URL, indented or `>`-quoted lines, and single words; off unless configured | warning | `maxLength` (72) |
+| `commit-trailers` | Trailers not written `Key: value` or `Key #N`, trailer keys not in `allowed`, and any body line starting with a `forbidden` key, such as `Signed-off-by`; off unless configured | warning | `allowed` (any key), `forbidden` (none) |
+| `commit-email` | An email address anywhere in the message, unless it or its domain is in `allow`; off unless configured | warning | `allow` (none): addresses and domains, such as `users.noreply.github.com` |
+
+The message is read the way git cleans it up before committing: comment lines (starting with `core.commentChar`,
+`#` by default) and everything below the `# ------------------------ >8 ------------------------` scissors line
+are left out, and so are leading and trailing blank lines; line numbers still count them. Merge and revert
+commits, whose subjects git writes, skip the subject rules (`commit-subject-format`, `commit-subject-length`,
+`commit-subject-period`, and `commit-imperative-mood`). `fixup!`, `squash!`, and `amend!` commits skip every
+rule, since a rebase folds them into the commit they name.
+
+The trailers are the body's last paragraph, below a blank line, when every line in it starts with a key: a word
+of letters, digits, and hyphens followed by a colon (`Reviewed-by: …`) or by ` #` (`Fixes #123`); an indented line
+continues the trailer above it. Keys are compared without regard to case. `commit-imperative-mood` judges only the
+description's first word: the `-s`, `-ed`, and `-ing` forms of common commit verbs, irregular past tenses such as
+`wrote` and `made`, and any other word ending in `-ed` or `-ing` apart from a few such as `embed`, `speed`, and
+`string`. Anything it isn't sure of passes; add a word it misjudges to `allow`.
+
+```json
+{
+  "rules": {
+    "commit-subject-format": {
+      "severity": "error",
+      "params": { "pattern": "^[a-z0-9][a-z0-9_./+-]*: [a-z]", "hint": "area: short description, lower-case" }
+    },
+    "commit-subject-length": { "severity": "error", "params": { "maxLength": 72 } },
+    "commit-subject-period": { "severity": "error" },
+    "commit-imperative-mood": { "severity": "error" },
+    "commit-blank-line": { "severity": "error" },
+    "commit-body-wrap": { "severity": "error", "params": { "maxLength": 72 } },
+    "commit-trailers": { "severity": "error", "params": { "forbidden": ["Signed-off-by"] } },
+    "commit-email": { "severity": "error", "params": { "allow": ["users.noreply.github.com"] } }
+  }
+}
+```
+
 ## Why each rule matters
 
 Why a finding is worth fixing: the harm each rule guards against, and who pays for it. The HTML report
@@ -781,7 +1051,22 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `arrow-code` | Each nested `if` pushes the real work further right and makes the reader hold every condition at once; returning early on the failure cases keeps the main path flat and easy to follow. |
 | `boolean-name-prefix` | A boolean named `loaded` or `admin` can be mistaken for a value or an object; `isLoaded` or `isAdmin` reads as a yes-or-no question, so conditions like `if isAdmin` explain themselves. |
 | `boolean-parameter` | A call like `save(true, false)` tells the reader nothing about what the flags do, and a flag usually means the function does two jobs that would be clearer as two functions or an enum. |
+| `c-command-injection` | `system` and `popen` hand their whole command to a shell, so a file name or argument with a quote, `;`, or `$(…)` in it becomes shell syntax and runs whatever command its author wrote. |
 | `c-debug-print` | Debug prints left in C code clutter the program's real output, can leak internal values to users or logs, and show the code was committed in the middle of an investigation. |
+| `c-format-string` | `printf` reads its first text as instructions, so a `%s` or `%x` in text that came from outside reads the stack and a `%n` writes to memory, turning a log line into a way to leak secrets or take over the program. |
+| `c-cpp-comment` | A C89 compiler rejects line comments, so one slipped into portable C breaks the build on the oldest platform a project supports, and a line comment ending in a backslash silently swallows the next line of code. |
+| `c-else-placement` | When every if and else is laid out the same way, readers find the branches at a glance and diffs that touch one branch stay small; a mix of layouts makes each block look subtly different. |
+| `c-call-paren-spacing` | Consistent spacing lets a reader, and a plain text search for a name followed by its parenthesis, tell calls from keywords and find every call to a function. |
+| `c-explicit-null-comparison` | A style that tests pointers as truth values reads the same everywhere; mixing it with explicit comparisons makes readers stop to check whether the two forms mean something different. |
+| `c-assignment-in-condition` | An assignment inside a condition is easily misread as a comparison, and a typo of one equals sign for two compiles silently; assigning first and testing after makes the intent plain. |
+| `c-one-statement-per-line` | Two statements on a line hide the second from readers skimming the left edge, and a body on its if line is easy to miss when another statement is added below it without braces. |
+| `c-operator-spacing` | Spaces around binary operators make each operand stand out, so precedence mistakes and typos are easier to spot, and the code reads the same whoever wrote it. |
+| `c-cast-spacing` | A cast glued to its value reads as one unit, which shows exactly what is converted; a space makes it look like the cast applies to more of the expression than it does. |
+| `c-parenthesized-return` | Return is a statement, not a function call, so parentheses around the whole value add noise and make readers look for a grouping that is not there. |
+| `c-sizeof-parens` | Writing sizeof with parentheses every time reads the same for types and expressions, and avoids precedence surprises when the operand grows into a longer expression. |
+| `c-typedef-struct` | A typedef hides that a name is a struct, so readers cannot tell whether a value is copied whole or what it holds, and it adds a second name for one type to keep in sync. |
+| `c-os-ifdef` | Code that tests the operating system or compiler assumes what each platform supports and breaks on the next one; testing a feature macro set by the build checks the real capability. |
+| `c-banned-format-specifier` | Some format conversions are unsupported by older C libraries or a project's own formatter, and print garbage or crash there; %n writes to memory and is a common exploit vector. |
 | `c-gets-usage` | `gets` can't know how big its buffer is, so any longer line overwrites nearby memory; an attacker who controls the input can crash the program or take over what it runs. |
 | `c-unsafe-string-function` | `strcpy`, `strcat` and `sprintf` write until the source ends, not until the buffer is full, so oversized input overflows memory that an attacker can use to crash the program or run their own code. |
 | `change-coupling` | Two files that keep changing together without referencing each other hide a dependency: someone editing one won't know to update the other, and the mismatch surfaces later as a bug. |
@@ -789,6 +1074,14 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `cognitive-complexity` | Nested branches, loops and mixed and/or conditions make a reader track many conditions at once, which slows reviews and is where missed cases and off-by-one bugs tend to hide. |
 | `command-query-separation` | A method that both changes state and returns a value can't be called just to look at something, so a harmless-looking read has side effects, and calling it twice may not give the same answer. |
 | `commented-out-code` | Commented-out code rots: it isn't compiled or tested, readers can't tell whether it still matters, and version control already keeps the old version if anyone needs it back. |
+| `commit-blank-line` | Git and the tools around it treat the first line as the title and everything after the first blank line as the body; without that blank line, one-line logs, patches, and web views run the body into the title. |
+| `commit-body-wrap` | Git doesn't wrap commit messages, so long lines in the body overflow or wrap raggedly in a terminal, in emailed patches, and in side-by-side views, where the indented log leaves about 72 columns. |
+| `commit-email` | Every address in a commit message is published with the history and can't be taken back once pushed, so a reporter's private address ends up harvested by spammers or exposed without their consent. |
+| `commit-imperative-mood` | Subjects written as commands read as what applying the commit does, matching the messages git writes itself; mixing in added, fixes, and fixing makes the log uneven and harder to scan. |
+| `commit-subject-format` | A shared subject format, such as naming the area first, lets readers scan the log for the part of the project they care about, and lets scripts group changes for release notes. |
+| `commit-subject-length` | Long subjects get cut off in one-line logs, web views, and patch emails, so the part that says what the commit does may never be seen; the detail belongs in the body. |
+| `commit-subject-period` | A subject is a title, and titles don't end in a period; leaving it off saves a character in a short line and keeps the log consistent. |
+| `commit-trailers` | Tools read trailers such as Reviewed-by and Fixes to credit people and close issues, so a misspelled or unexpected key is silently ignored, and a trailer the project doesn't use adds noise or claims it hasn't agreed to. |
 | `complexity-ratchet` | A function that was already over the limit got worse in this change; every addition makes it costlier to untangle later, so stopping the growth now is the cheapest time to fix it. |
 | `consecutive-blank-lines` | Runs of blank lines waste vertical space, so less code fits on screen at once, and they cause noisy whitespace-only diffs when someone else's editor tidies them up. |
 | `cors-credentials-any-origin` | Accepting any origin while also allowing credentials lets any website a logged-in user visits call your API with their cookies and read the answers, exposing their data and their account. |
@@ -819,6 +1112,7 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `file-name-mismatch` | When a file's name doesn't match the type inside it, people looking for the type by file name can't find it, and the mismatch often means the file was renamed or repurposed halfway. |
 | `fire-and-forget-task` | A `Task` started and never kept can't be cancelled, so it keeps running after its screen or owner is gone, can update state late or race with newer work, and its errors are lost. |
 | `forbidden-import` | The team decided this module shouldn't be used here, for layering, licensing or a replacement library; importing it anyway erodes that boundary one file at a time until it can't be enforced. |
+| `banned-function` | A project that wraps or forbids a function, such as an unbounded string call or a raw allocator it routes through its own, has decided every call should go elsewhere; each direct call bypasses that decision and its checks. |
 | `force-cast` | `as!` crashes at runtime whenever the value isn't the expected type, turning an unexpected server response or a refactor elsewhere into a crash in users' hands instead of a handled case. |
 | `force-try` | `try!` turns any thrown error into a crash, so a missing file, bad input or network hiccup takes the whole app down instead of being reported and handled. |
 | `force-unwrap` | `x!` crashes whenever the value is `nil`, and the reason it supposedly can't be is rarely written down, so a later change or unexpected input becomes a crash in users' hands. |
@@ -831,6 +1125,9 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `go-unmanaged-goroutine` | A goroutine with no context, WaitGroup or channel can't be stopped or waited for, so it can leak, outlive the request that started it, or be cut off mid-work at shutdown. |
 | `go-unwrapped-error` | Returning `err` as is loses where it happened, so the final log says only "file not found" with no hint of which call or file; wrapping it with context makes failures traceable. |
 | `god-class` | A class with too many members and dependencies becomes the place everything goes, so nearly every change touches it, it's hard to test, and unrelated features break each other. |
+| `groovy-command-execution` | A command built into a string is split by `execute()` or run by a shell, so a value with spaces or shell syntax in it changes which program runs and with what, letting whoever controls it run their own commands. |
+| `groovy-debug-print` | `println` left in Groovy code writes unstructured output that bypasses logging levels and appenders, cluttering production output and possibly exposing internal values. |
+| `groovy-eval` | `Eval`, `GroovyShell` and `GroovyClassLoader` compile a string into code with the application's full permissions, so if any part of it comes from outside, an attacker can run their own code. |
 | `halstead-complexity` | A function packed with many distinct operators and operands holds a lot of detail in little space, so it's dense to read, slow to review and easy to misunderstand when changing it. |
 | `hardcoded-ip` | A literal IP address ties the code to one network layout, breaks when servers move, and shows internal infrastructure to anyone who reads the code; it belongs in configuration. |
 | `hardcoded-iv` | A fixed IV, nonce or salt makes encryption predictable: identical inputs give identical output, and with some modes a reused nonce lets an attacker recover the plaintext or forge messages. |
@@ -849,9 +1146,12 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `insecure-http-url` | Plain `http://` traffic can be read and changed by anyone on the network path, so an attacker on shared Wi-Fi can steal what's sent or swap in a malicious response. |
 | `insecure-random` | `Math.random`, Python's `random` and Go's `math/rand` are predictable, so an attacker who sees a few outputs can guess the next token, ID or reset link and take over accounts. |
 | `interface-segregation` | When implementers stub out most of an interface, it's too broad: each one must carry methods it can't support, and callers can't tell which methods actually work. |
+| `java-command-execution` | A command built into a string is split by `Runtime.exec` or run by a shell, so a value with spaces or shell syntax in it changes which program runs and with what, letting whoever controls it run their own commands. |
 | `java-generic-exception-catch` | Catching `Exception` or `Throwable` also catches bugs you never planned for, such as null pointers or out-of-memory errors, and hides them behind handling meant for something else. |
 | `java-print-stack-trace` | `printStackTrace` writes straight to stderr, bypassing your logger's levels, format and destinations, so the trace is often lost in production or shown where users can see it. |
 | `java-system-out` | `System.out` printing bypasses the logging framework, so the output can't be filtered, routed or turned off in production, and debug text ends up where nobody monitors it. |
+| `java-xxe` | Java's XML parsers resolve DTDs and external entities by default, so a document can make the parser read local files, reach internal hosts, or exhaust memory, unless the factory turns those features off. |
+| `jenkins-sh-interpolation` | Groovy fills a double-quoted script in before the shell sees it, so a build parameter's quotes and semicolons become shell syntax, and a credential lands in the process list and build log instead of staying masked in the environment. |
 | `js-console-log` | A leftover `console.log` clutters browser and server output and can show internal data to anyone who opens dev tools, and a leftover `debugger` pauses the page whenever tools are open. |
 | `js-eval` | `eval` and `new Function` run a string as code, so if any part of it comes from user input, an attacker can run their own JavaScript with your page's or server's privileges. |
 | `js-loose-equality` | `==` converts types before comparing, so `0 == ""` and `null == undefined` are both true; surprising matches like these let wrong values slip through checks that `===` would catch. |
@@ -909,6 +1209,7 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `php-shell-injection` | Passing a variable into `exec`, `system` or backticks lets shell characters in it run as extra commands, so an attacker who controls the value can run anything on the server. |
 | `php-weak-password-hash` | MD5 and SHA-1 are so fast that a stolen password table can be cracked by trying billions of guesses a second; `password_hash` uses a slow, salted algorithm made for this. |
 | `pipe-to-shell` | Piping a download straight into a shell runs whatever the server sends, unseen; if the site, its CDN or the connection is compromised, the attacker's script runs with your privileges. |
+| `powershell-command-injection` | A command line built by pasting values into a string is parsed again by the shell that runs it, so a value holding a quote, `;`, or `$( )` ends the intended command and starts one of the attacker's. |
 | `powershell-debug-leftover` | Leftover tracing, breakpoints or debug output in a PowerShell script stall unattended runs, flood logs, and can print variables, secrets included, that were only meant for debugging. |
 | `powershell-invoke-expression` | `Invoke-Expression` runs a string as code, so if any part of it comes from input, a file or a download, an attacker can run their own commands with the script's rights. |
 | `powershell-plaintext-password` | Converting a password with `-AsPlainText` usually means it sits in the script, a variable or the history in readable form, where anyone with access to the file or session can take it. |
@@ -936,6 +1237,7 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `shared-mutable-state` | State changed from several threads or async tasks without a lock can be read half-updated or overwritten, causing intermittent bugs that are very hard to reproduce. |
 | `shell-debug-trace` | `set -x` prints every command with its variables expanded, so secrets and tokens land in CI logs and terminals, and the trace buries the messages that matter. |
 | `shell-eval-usage` | `eval` re-parses its arguments as shell code, so any variable inside it that holds outside input, such as a filename or argument, becomes commands an attacker can choose. |
+| `shell-unchecked-cd` | A `cd` that fails leaves the script in the folder it was in, so the commands after it, such as `rm -rf *` or a build, run against the wrong files. |
 | `shell-unquoted-variable` | An unquoted `$var` is split on spaces and expanded as a wildcard, so a filename with a space or `*` becomes several arguments, and a command like `rm $dir/*` can delete the wrong files. |
 | `short-crypto-key` | RSA or DSA keys under 2048 bits and curves of 192 bits or fewer are within reach of today's computing power, letting an attacker decrypt data or forge signatures. |
 | `short-identifier` | One-letter names force readers to work out what each variable holds from the surrounding code, which slows reading and makes mix-ups easy. |
@@ -944,7 +1246,9 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `single-implementation-interface` | An interface with one implementation and no test fake adds a layer readers must jump through, and a second place to edit for every change, without providing any flexibility yet. |
 | `single-override-subclass` | A subclass that only overrides one method uses inheritance where a parameter or closure would do, tying it to every detail of its parent class. |
 | `skipped-test` | A skipped test silently stops protecting its feature, and skips tend to stay forever; a focused `.only` or `fit` is worse, skipping every other test while CI stays green. |
+| `sql-broad-grant` | Granting every privilege, or granting to every role, hands accounts far more than they need, so one leaked password or injected query can read, change, or drop data well beyond its job. |
 | `sql-missing-where` | An `UPDATE` or `DELETE` without a `WHERE` changes or removes every row in the table; that's almost never intended, and once it runs against production only a backup can undo it. |
+| `sql-nested-subquery` | Subqueries nested several levels deep have to be read inside out, which hides what the query returns and makes a wrong join or filter easy to miss; named steps read top to bottom. |
 | `sql-select-star` | `SELECT *` fetches columns you don't need and silently changes what code receives when columns are added, removed or reordered, breaking callers that rely on position or shape. |
 | `sql-string-building` | Gluing values into SQL text lets an attacker who controls the input run their own SQL, reading or deleting data; parameterized queries keep the data apart from the command. |
 | `ssrf` | Letting request input choose where the server sends a request means an attacker can make your server call internal services or cloud metadata endpoints that only it can reach. |
@@ -965,6 +1269,7 @@ shows this when you point at a finding, and `explain_rule` prints it first.
 | `test-real-clock` | A test that reads the real clock behaves differently at different times, so it can fail at midnight, at month end or in another time zone with no code change. |
 | `test-sleep` | Sleeping in a test makes the suite slow, and the delay is a guess: too short and it fails at random on a busy machine, too long and every run wastes the time. |
 | `test-without-assertions` | A test that never asserts passes as long as nothing throws, so it gives false confidence and keeps passing even after the behavior it's named for breaks. |
+| `ticket-reference` | A ticket ID says where a decision was discussed, not what the code needs: the reason is lost when the tracker moves or the ticket is closed, and in shared or open source code it exposes an internal system. The commit message is the place to link the ticket. |
 | `timing-unsafe-comparison` | Comparing secrets with `==` stops at the first wrong character, so an attacker who measures response times can guess a token or signature one character at a time. |
 | `todo-density` | Many TODO and FIXME markers in one file show known problems piling up; they make it hard to tell which are urgent and signal code nobody has had time to finish. |
 | `too-many-fields` | A class with many fields usually holds several concepts at once, which makes its state hard to keep consistent and the class hard to construct in tests. |

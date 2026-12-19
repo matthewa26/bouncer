@@ -9,6 +9,10 @@ underneath your global and repo settings. Anything those files set explicitly st
 ships two profiles, `kirby` (see <doc:KirbyMode>) and `owasp` (see <doc:Security>), and you can add
 your own.
 
+A rule entry merges field by field across the layers. A path-scoped entry (see <doc:Configuration>)
+merges the same way: your `include` or `exclude` replaces the profile's, and your `overrides` run after
+the profile's, so yours win wherever both match a file.
+
 ## Where profiles live
 
 - `<repo>/.bouncer-profiles/<name>.json`: a repo profile. Commit it to share it with everyone who

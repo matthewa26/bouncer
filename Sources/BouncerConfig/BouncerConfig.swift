@@ -1,4 +1,5 @@
 import BouncerCore
+import BouncerRules
 
 /// The parsed, still-layered contents of a `.bouncer` file.
 ///
@@ -18,6 +19,8 @@ public struct BouncerConfig: Codable, Sendable, Equatable {
     public var agent: AgentConfig?
     /// How many files to analyze at once; `nil` means one per active processor core.
     public var jobs: Int?
+    /// Other tools' suppression comments to honour alongside Bouncer's own.
+    public var suppressionComments: [SuppressionSyntax]?
 
     /// An empty config, equivalent to "nothing configured at this layer."
     public static let empty = BouncerConfig()
@@ -60,14 +63,26 @@ public struct BouncerConfig: Codable, Sendable, Equatable {
     /// - Returns: The merged config.
     public func merging(_ other: BouncerConfig) -> BouncerConfig {
         let sections = mergedSections(with: other)
-        var merged = BouncerConfig(
+        let merged = BouncerConfig(
             output: sections.output, coverage: sections.coverage, rules: mergedRules(with: other.rules),
             customRules: other.customRules ?? customRules, hooks: sections.hooks, updateCheck: sections.updateCheck,
             profile: other.profile ?? profile, exclude: other.exclude ?? exclude,
             project: mergedOptional(project, other.project) { $0.merging($1) }
         )
-        (merged.agent, merged.jobs) = (mergedOptional(agent, other.agent) { $0.merging($1) }, other.jobs ?? jobs)
-        return merged
+        return mergingRest(of: other, into: merged)
+    }
+
+    /// Merges the sections the initializer doesn't take: `agent`, `jobs`, and `suppressionComments`.
+    ///
+    /// - Parameters:
+    ///   - other: The higher-precedence config.
+    ///   - merged: The config merged so far.
+    /// - Returns: `merged`, with those sections merged in too.
+    private func mergingRest(of other: BouncerConfig, into merged: BouncerConfig) -> BouncerConfig {
+        var result = merged
+        (result.agent, result.jobs) = (mergedOptional(agent, other.agent) { $0.merging($1) }, other.jobs ?? jobs)
+        result.suppressionComments = other.suppressionComments ?? suppressionComments
+        return result
     }
 
     /// Merges the four sections that all follow the same optional-pair merge pattern.
@@ -85,13 +100,22 @@ public struct BouncerConfig: Codable, Sendable, Equatable {
         )
     }
 
-    /// Resolves `rules` into the `[String: RuleSettings]` an `AnalysisContext` needs.
+    /// Resolves `rules` into the `[String: RuleSettings]` an `AnalysisContext` needs, with an entry for every
+    /// custom rule too, at its declared severity unless `rules` re-grades it.
     ///
     /// - Returns: Every configured rule's resolved settings.
     public func resolvedRuleSettings() -> [String: RuleSettings] {
-        Dictionary(uniqueKeysWithValues: (rules ?? [:]).map { id, entry in
-            (id, entry.resolved(defaultSeverity: RuleConfigEntry.defaultSeverities[id] ?? .warning))
+        let custom = Dictionary((customRules ?? []).map { ($0.id, $0.severity ?? .warning) }) { first, _ in first }
+        let ids = Set((rules ?? [:]).keys).union(custom.keys)
+        return Dictionary(uniqueKeysWithValues: ids.map { id in
+            let fallback = custom[id] ?? RuleConfigEntry.defaultSeverities[id] ?? .warning
+            return (id, (rules?[id] ?? RuleConfigEntry()).resolved(defaultSeverity: fallback))
         })
+    }
+
+    /// Builds the pattern rules `customRules` declares, dropping any entry that isn't a valid pattern rule.
+    public var customPatternRules: [Rule] {
+        CustomRuleFactory.makeRules(from: (customRules ?? []).compactMap { $0.patternRuleSpec() })
     }
 
     /// Merges two optional sections, keeping whichever side is present when only one is.

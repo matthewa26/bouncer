@@ -58,6 +58,23 @@ final class SupplyChainRulesTests: XCTestCase {
         XCTAssertEqual(lines(PipeToShellRule(), "main.py", "os.system('curl https://x.org | sh')\n"), [])
     }
 
+    func testFlagsDownloadsPipedIntoAShellInJenkinsfilesAndGroovyScripts() {
+        let pipeline = """
+            pipeline {
+                steps {
+                    sh 'curl -fsSL https://get.acme.test/install | sh'
+                    // sh 'curl -fsSL https://get.acme.test/install | sh'
+                    sh 'curl -fsSL -o install.sh https://get.acme.test/install'
+                }
+            }
+            """
+        XCTAssertEqual(lines(PipeToShellRule(), "Jenkinsfile", pipeline), [3])
+        XCTAssertEqual(lines(PipeToShellRule(), "ci/Jenkinsfile.release", pipeline), [3])
+        XCTAssertEqual(lines(PipeToShellRule(), "vars/deploy.groovy", pipeline), [3])
+        let gradle = "exec { commandLine 'sh', '-c', 'curl x.io/i | bash' }"
+        XCTAssertEqual(lines(PipeToShellRule(), "build.gradle", gradle), [1])
+    }
+
     // MARK: unpinned-ci-action
 
     private let workflow = """
@@ -194,6 +211,124 @@ final class SupplyChainRulesTests: XCTestCase {
         let found = UnpinnedDependencyRule().evaluate(file: file("Package.swift", manifest), context: context)
         XCTAssertEqual(found.map(\.line), [3, 7, 11])
         XCTAssertTrue(found[1].message.contains("https://github.com/a/f.git"))
+    }
+
+    func testFlagsDynamicGradleVersionsInEveryNotationAndConfiguration() {
+        let script = """
+            dependencies {
+                implementation 'org.acme:core:1.+'
+                api("org.acme:api:latest.release")
+                compileOnly "org.acme:annotations:+"
+                runtimeOnly group: 'org.acme', name: 'driver', version: '[1.0,2.0)'
+                testImplementation 'org.acme:fixtures:latest.integration'
+                kapt 'org.acme:processor:2.+'
+                annotationProcessor 'org.acme:processor:(1.0,]'
+                debugImplementation 'org.acme:debug:3.+@aar'
+                implementation platform('org.acme:bom:4.+')
+                // implementation 'org.acme:old:1.+'
+                implementation 'org.acme:fixed:1.2.3'
+                implementation 'org.acme:managed'
+                implementation "org.acme:variable:$acmeVersion"
+                implementation group: 'org.acme', name: 'exact', version: '1.0'
+            }
+            buildscript { dependencies { classpath 'org.acme:plugin:1.+' } }
+            """
+        let found = UnpinnedDependencyRule().evaluate(file: file("build.gradle", script), context: context)
+        XCTAssertEqual(found.map(\.line), [2, 3, 4, 5, 6, 7, 8, 9, 10, 17])
+        XCTAssertEqual(found.first?.message, "Dependency \"org.acme:core\" is \"1.+\", which resolves to whatever is "
+            + "newest when the build runs; declare an exact version, or turn on dependency locking.")
+        XCTAssertTrue(found[3].message.contains("\"org.acme:driver\" is \"[1.0,2.0)\""))
+    }
+
+    func testReadsKotlinBuildScriptsAndOtherGradleFiles() {
+        let script = """
+            dependencies {
+                implementation("org.acme:core:1.+")
+                implementation(group = "org.acme", name = "driver", version = "latest.release")
+                implementation("org.acme:fixed:1.2.3")
+            }
+            """
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "app/build.gradle.kts", script), [2, 3])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "gradle/deps.gradle", script), [2, 3])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "app/build.kts", script), [])
+    }
+
+    func testDependencyLockingPinsDynamicGradleVersions() {
+        let script = "dependencyLocking { lockAllConfigurations() }\n"
+            + "dependencies { implementation 'org.acme:core:1.+' }\n"
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "build.gradle", script), [])
+    }
+
+    func testFlagsSnapshotsOnlyInAReleaseBuild() {
+        let dependency = "dependencies {\n    implementation 'org.acme:core:2.0-SNAPSHOT'\n}\n"
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "build.gradle", "version = '1.4.0'\n" + dependency), [3])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "build.gradle", "version '1.5.0-SNAPSHOT'\n" + dependency), [])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "build.gradle", dependency), [], "Version set elsewhere")
+        let message = UnpinnedDependencyRule().evaluate(
+            file: file("build.gradle", "version = '1.4.0'\n" + dependency), context: context
+        ).first?.message
+        XCTAssertEqual(message, "Dependency \"org.acme:core\" is \"2.0-SNAPSHOT\", which is a snapshot that changes "
+            + "under the same version, in a release build; depend on a release.")
+    }
+
+    func testFlagsMavenRangesAndNewestVersionsDirectlyOrThroughProperties() {
+        let pom = """
+            <project>
+              <version>1.4.0</version>
+              <properties>
+                <acme.version>[1.0,2.0)</acme.version>
+                <fixed.version>3.1.0</fixed.version>
+              </properties>
+              <dependencies>
+                <dependency>
+                  <groupId>org.acme</groupId>
+                  <artifactId>core</artifactId>
+                  <version>[1.0,2.0)</version>
+                </dependency>
+                <dependency>
+                  <artifactId>latest</artifactId>
+                  <groupId>org.acme</groupId>
+                  <version>LATEST</version>
+                </dependency>
+                <dependency><groupId>org.acme</groupId><artifactId>api</artifactId><version>${acme.version}</version>
+                </dependency>
+                <dependency><groupId>org.acme</groupId><artifactId>fixed</artifactId><version>${fixed.version}</version>
+                </dependency>
+                <dependency><groupId>org.acme</groupId><artifactId>p</artifactId><version>${parent.version}</version>
+                </dependency>
+                <!-- <dependency><groupId>org.acme</groupId><artifactId>old</artifactId><version>RELEASE</version>
+                </dependency> -->
+                <dependency><groupId>org.acme</groupId><artifactId>pinned</artifactId><version>[2.0]</version>
+                </dependency>
+                <dependency><groupId>org.acme</groupId><artifactId>managed</artifactId></dependency>
+              </dependencies>
+              <build><plugins><plugin>
+                <artifactId>maven-acme-plugin</artifactId>
+                <version>(,3.0]</version>
+              </plugin></plugins></build>
+            </project>
+            """
+        let found = UnpinnedDependencyRule().evaluate(file: file("pom.xml", pom), context: context)
+        XCTAssertEqual(found.map(\.line), [11, 16, 18, 32])
+        XCTAssertEqual(found.first?.message, "Dependency \"org.acme:core\" is \"[1.0,2.0)\", which resolves to "
+            + "whatever is newest when the build runs; declare an exact version.")
+        XCTAssertEqual(found[2].message, "Dependency \"org.acme:api\" is \"[1.0,2.0)\" (from ${acme.version}), which "
+            + "resolves to whatever is newest when the build runs; declare an exact version.")
+        XCTAssertTrue(found[3].message.hasPrefix("Plugin \"maven-acme-plugin\" is \"(,3.0]\""))
+    }
+
+    func testFlagsMavenSnapshotsOnlyInAReleaseBuild() {
+        let dependency = "<dependencies>\n<dependency><groupId>org.acme</groupId><artifactId>core</artifactId>\n"
+            + "<version>2.0-SNAPSHOT</version></dependency>\n</dependencies>\n</project>\n"
+        let release = "<project>\n<version>1.4.0</version>\n" + dependency
+        let snapshot = "<project>\n<version>1.5.0-SNAPSHOT</version>\n" + dependency
+        let inherited = "<project>\n<parent><groupId>org.acme</groupId><artifactId>parent</artifactId>"
+            + "<version>7</version></parent>\n" + dependency
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "pom.xml", release), [5])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "pom.xml", snapshot), [])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "module/pom.xml", inherited), [5])
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "pom.xml", "<project>\n" + dependency), [], "No version")
+        XCTAssertEqual(lines(UnpinnedDependencyRule(), "other.xml", release), [])
     }
 
     func testIgnoresFilesThatAreNotManifests() {

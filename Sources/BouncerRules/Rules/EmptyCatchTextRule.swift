@@ -1,9 +1,10 @@
 import Foundation
 import BouncerCore
 
-/// Flags an empty `catch` block in the languages without a syntax tree: Java, C++, PowerShell, and unrecognized
-/// languages with `try`/`catch` (C#, Kotlin, Dart). Swift, TypeScript, JavaScript, Python, Go, Objective-C, and
-/// PHP get the parse-tree version of the same `empty-catch` rule instead, so this one skips them.
+/// Flags an empty `catch` block in the languages without a syntax tree: unrecognized languages with `try`/`catch`
+/// (C#, Kotlin, Dart). Swift, TypeScript, JavaScript, Python, Go, Objective-C, PHP, Groovy, Java, C++, and PowerShell
+/// get the parse-tree version of the same `empty-catch` rule instead, so this one skips them, except where the
+/// heuristic analyzer takes a PowerShell file the grammar couldn't read (see `init(fallbackLanguages:)`).
 ///
 /// It's text-based: a `catch` on a code line, optionally followed by its `(…)` or `[Type]` clause, opens a brace
 /// block that's followed (across lines, up to 20) to its matching `}`. The block is empty when nothing but whitespace
@@ -14,9 +15,17 @@ public struct EmptyCatchTextRule: Rule {
     public let id = EmptyCatchTextRule.ruleID
     private static let catchOpen = TextMatching.regex(#"\bcatch\b\s*(?:\([^)]*\)|(?:\[[\w.]+\]\s*,?\s*)*)\s*\{"#)
     private static let maxBlockLines = 20
+    /// The parsed languages this instance checks instead of unrecognized ones, or `nil` for unrecognized ones.
+    private let fallbackLanguages: Set<Language>?
 
     /// Creates the rule.
-    public init() {}
+    ///
+    /// - Parameter fallbackLanguages: The parsed languages to check instead of unrecognized ones, for the heuristic
+    ///   analyzer that takes a file their grammar couldn't read, such as PowerShell's; `nil` checks unrecognized
+    ///   languages.
+    public init(fallbackLanguages: Set<Language>? = nil) {
+        self.fallbackLanguages = fallbackLanguages
+    }
 
     /// Flags each empty `catch` block.
     ///
@@ -26,7 +35,7 @@ public struct EmptyCatchTextRule: Rule {
     /// - Returns: One finding per empty block, at its `catch` line.
     public func evaluate(file: SourceFile, context: AnalysisContext) -> [Finding] {
         let settings = context.settings(for: id)
-        guard settings.enabled, Self.isTextOnlyLanguage(file.language), file.contents.contains("catch") else {
+        guard settings.enabled, checks(file.language), file.contents.contains("catch") else {
             return []
         }
         return SourceText.flagCodeLines(id, settings, file) { index in
@@ -34,15 +43,15 @@ public struct EmptyCatchTextRule: Rule {
         }
     }
 
-    /// Reports whether a language lacks the parse-tree `empty-catch`, so this text version should run.
+    /// Reports whether this instance checks a language: an unrecognized one, which lacks the parse-tree
+    /// `empty-catch`, or one of its fallback languages.
     ///
     /// - Parameter language: The file's language.
-    /// - Returns: Whether the language is Java, C++, PowerShell, or unrecognized.
-    private static func isTextOnlyLanguage(_ language: Language) -> Bool {
-        switch language {
-        case .java, .cpp, .powershell, .other: true
-        default: false
-        }
+    /// - Returns: Whether this text version should run.
+    private func checks(_ language: Language) -> Bool {
+        if let fallbackLanguages { return fallbackLanguages.contains(language) }
+        if case .other = language { return true }
+        return false
     }
 
     /// Reports whether a line opens a `catch` block with nothing inside it.

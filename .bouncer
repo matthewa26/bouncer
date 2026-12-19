@@ -5,9 +5,7 @@
     "swift-debug-print": { "enabled": false }
   },
   "exclude": [
-    "Tests/**", "**/*.md", ".build/**", "Sources/CTreeSitterPython/**", "Sources/CTreeSitterTypeScript/**",
-    "Sources/CTreeSitterTSX/**", "Sources/CTreeSitterJavaScript/**", "Sources/CTreeSitterObjC/**",
-    "Sources/CTreeSitterRust/**", "Sources/CTreeSitterPHP/**",
+    "Tests/**", "**/*.md", ".build/**", "Sources/CTreeSitter*/**",
     "Scripts/windows-vm/autounattend.xml",
     "Sources/BouncerReporting/RuleCatalogText.swift",
     "Sources/BouncerReporting/RuleExamplesText.swift"

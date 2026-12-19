@@ -18,7 +18,8 @@ final class QuickFixDebugOutputTests: XCTestCase {
             ("php-debug-output", "a.php", 3, ["<?php", "$order = find($id);", "var_dump($order);", "save($order);"]),
             ("php-debug-output", "a.php", 2, ["<?php", "\\dd($order); // remove", "save($order);"]),
             ("java-system-out", "A.java", 2, ["save(order);", "    System.out.println(\"Saved \" + order);", "}"]),
-            ("rust-debug-print", "src/a.rs", 2, ["fn f() {", "    println!(\"{}\", total);", "}"])
+            ("rust-debug-print", "src/a.rs", 2, ["fn f() {", "    println!(\"{}\", total);", "}"]),
+            ("groovy-debug-print", "A.groovy", 2, ["def total = sum()", "    println(\"total ${total}\")", "save(total)"])
         ]
         for (rule, file, line, lines) in cases {
             XCTAssertEqual(quickFix(rule, at: line, in: lines, file: file), removal(line, of: lines), rule)
@@ -32,6 +33,7 @@ final class QuickFixDebugOutputTests: XCTestCase {
         XCTAssertNil(quickFix("swift-debug-print", at: 1, in: ["let x = 1"], file: "a.swift"), "Changed since")
         XCTAssertNil(quickFix("php-debug-output", at: 2, in: ["<?php", "var_dump($order)"], file: "a.php"), "No ;")
         XCTAssertNil(quickFix("java-system-out", at: 1, in: ["log(System.out.println(\"x\"));"], file: "A.java"))
+        XCTAssertNil(quickFix("groovy-debug-print", at: 1, in: ["println \"x\""], file: "A.groovy"), "Command syntax")
     }
 
     func testLeavesAMultiLineStatement() {

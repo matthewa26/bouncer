@@ -135,7 +135,7 @@ extension TreeSitterSummaryBuilder {
     private func isOwn(_ child: Node, parent: Node) -> Bool {
         let type = child.nodeType ?? ""
         let closures = quality?.quality.complexity.closureNodeTypes ?? []
-        guard !spec.functionNodeTypes.contains(type), !spec.classNodeTypes.contains(type), !closures.contains(type)
+        guard !spec.isFunction(child, text: text), !spec.isType(child, text: text), !closures.contains(type)
         else { return false }
         return parent.nodeType != "try_statement" || ["catch_clause", "except_clause", "finally_clause"].contains(type)
     }

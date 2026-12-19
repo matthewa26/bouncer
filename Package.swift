@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "Bouncer",
     platforms: [
-        .macOS(.v13)
+        .macOS(.v14)
     ],
     products: [
         .executable(name: "bouncer", targets: ["BouncerCLI"])
@@ -13,12 +13,24 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-argument-parser", from: "1.3.0"),
         .package(url: "https://github.com/apple/swift-syntax", from: "604.0.0"),
         .package(url: "https://github.com/apple/swift-docc-plugin", from: "1.3.0"),
-        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.25.0"),
+        // Upstream removed its 0.25.0 tag and versions this package as 0.x (0.10.0 contains the commit 0.25.0 named).
+        .package(url: "https://github.com/tree-sitter/swift-tree-sitter", from: "0.10.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-go", from: "0.25.0"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-c", exact: "0.24.2"),
+        .package(url: "https://github.com/tree-sitter/tree-sitter-bash", exact: "0.25.1"),
+        // C++'s last release still depends on ChimeHQ's SwiftTreeSitter, so it's pinned to a later commit that doesn't.
+        .package(
+            url: "https://github.com/tree-sitter/tree-sitter-cpp", revision: "c009222808634c1014f82438d4883753516a2c24"
+        ),
+        // SQL's generated parser is only published on its gh-pages branch, so it's pinned to a commit there.
+        .package(
+            url: "https://github.com/DerekStride/tree-sitter-sql", revision: "2d088525f3f986108d969dab526a0d7129281e24"
+        ),
         // The Groovy grammar has no releases, so it's pinned to a commit.
-        .package(url: "https://github.com/murtaza64/tree-sitter-groovy", revision: "2a6ddd558b6aa39c5b77d8db9fe9baf817486b2c"),
-        // 9.17 raised its minimum to macOS 14; 9.16 still supports Bouncer's macOS 13.
-        .package(url: "https://github.com/tuist/XcodeProj", .upToNextMinor(from: "9.16.1"))
+        .package(
+            url: "https://github.com/murtaza64/tree-sitter-groovy", revision: "2a6ddd558b6aa39c5b77d8db9fe9baf817486b2c"
+        ),
+        .package(url: "https://github.com/tuist/XcodeProj", from: "9.17.8")
     ],
     targets: [
         .target(name: "BouncerCore"),
@@ -63,6 +75,16 @@ let package = Package(
             cSettings: [.headerSearchPath("src")]
         ),
         .target(
+            name: "CTreeSitterPowerShell",
+            exclude: ["LICENSE", "NOTICE.md"],
+            cSettings: [.headerSearchPath("src")]
+        ),
+        .target(
+            name: "CTreeSitterJava",
+            exclude: ["LICENSE", "NOTICE.md"],
+            cSettings: [.headerSearchPath("src")]
+        ),
+        .target(
             name: "CTreeSitterPHP",
             exclude: ["LICENSE", "NOTICE.md"],
             cSettings: [.headerSearchPath("php/src")]
@@ -79,9 +101,15 @@ let package = Package(
                 "CTreeSitterObjC",
                 "CTreeSitterRust",
                 "CTreeSitterPHP",
+                "CTreeSitterJava",
+                "CTreeSitterPowerShell",
                 .product(name: "SwiftTreeSitter", package: "swift-tree-sitter"),
                 .product(name: "TreeSitterGo", package: "tree-sitter-go"),
-                .product(name: "TreeSitterGroovy", package: "tree-sitter-groovy")
+                .product(name: "TreeSitterGroovy", package: "tree-sitter-groovy"),
+                .product(name: "TreeSitterC", package: "tree-sitter-c"),
+                .product(name: "TreeSitterCPP", package: "tree-sitter-cpp"),
+                .product(name: "TreeSitterBash", package: "tree-sitter-bash"),
+                .product(name: "TreeSitterSql", package: "tree-sitter-sql")
             ]
         ),
         .target(name: "BouncerCoverage", dependencies: ["BouncerCore"]),

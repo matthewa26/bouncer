@@ -34,7 +34,7 @@ struct SmellTree {
 
 /// Finds one language's own smells, the ones that need a node's surroundings to judge (test code, comments,
 /// a whole call chain), in a single pass over a file's tree.
-protocol LanguageSmellExtractor: Sendable {
+protocol LanguageSmellExtractor: Sendable { // bouncer:disable-line parallel-inheritance -- one per language, by design
     /// Lists a file's smells.
     ///
     /// - Parameter tree: The parsed file.

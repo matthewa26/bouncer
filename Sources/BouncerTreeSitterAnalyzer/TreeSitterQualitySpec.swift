@@ -35,6 +35,9 @@ struct FieldMatch: Sendable {
 struct ConventionSpec: Sendable {
     /// `if` nodes whose `consequence` field ends in a jump while an `alternative` field follows.
     var ifNodeType: String?
+    /// An `if`'s `elif` and `else` clauses, for a grammar that keeps the `then` branch's statements as the `if`'s own
+    /// children rather than in a `consequence` field, as bash does.
+    var ifClauseNodeTypes: Set<String> = []
     /// Declarations that create mutable globals, keyed by node type; a non-nil value is the keyword
     /// the declaration must start with, such as `let` (to skip `const`).
     var mutableGlobalNodes: [String: String?] = [:]
@@ -94,6 +97,11 @@ struct TestSpec: Sendable {
     /// A pattern the file's path must match for its functions to be tests, such as PHP's `tests/` folders;
     /// `nil` makes any file's functions tests by the other conventions.
     var pathPattern: String?
+    /// A child node type holding one of the function's own attributes, such as Groovy's `annotation` (`@Test`).
+    var attributeChildNodeType: String?
+    /// Where a test callback sits in the call it's given to: an `arguments` list by default, or PowerShell's
+    /// `command_elements` for `It 'works' { … }`.
+    var callbackArgument = CallArgument(listNodeType: "arguments")
 }
 
 /// What scores cognitive complexity, deepens nesting, and counts as a `return`.
@@ -144,6 +152,11 @@ struct StatementSpec: Sendable {
     /// Statements that wrap one expression, such as Rust's `expression_statement`, whose expression is what
     /// jumps (`return x;`).
     var wrapperNodeTypes: Set<String> = []
+    /// The `catch` node's field holding its block, such as Groovy's `catch_body` on a `try_statement`.
+    var catchBodyField = "body"
+    /// Commands that jump, matched by their name field, such as a shell's `return` and `exit`, which the grammar reads
+    /// as plain commands.
+    var jumpCalls: [FieldMatch] = []
 }
 
 /// Number literals, and which surrounding constructs give a number a name.
@@ -152,6 +165,9 @@ struct NumberSpec: Sendable {
     let allowed: Set<String>
     let namingParents: Set<String>
     let transparentParents: Set<String>
+    /// Operands whose value is a count, such as a shell's `$#` (the number of arguments): a number compared with one
+    /// is the count expected, not a magic number.
+    var countOperands: Set<String> = []
 }
 
 /// A node type that always marks a smell, optionally only when its text matches exactly.
@@ -176,6 +192,20 @@ struct CohesionSpec: Sendable {
     var fieldElementNodeType: String?
     /// A sigil a declared field's name starts with but `this.x` access leaves off, such as PHP's `$`.
     var fieldSigil: String?
+    /// Whether a member access names its receiver and member only in its text (`this.count`), as Groovy's
+    /// `dotted_identifier` does, rather than in `objectField` and `propertyField`.
+    var readsAccessText = false
+    /// Whether a method reaches a field by its bare name, as Groovy's `count` for `this.count`, beside `this.x`.
+    var reachesBareFields = false
+    /// A node wrapping each modifier keyword, such as Groovy's `modifier`, holding `staticKeyword` as its text, or
+    /// all of a member's, such as Java's `modifiers`, holding it as one of its tokens.
+    var modifierNodeType: String?
+    /// A call naming its method in a `name` field and its receiver in `objectField`, such as Java's
+    /// `method_invocation`, whose bare or receiver-qualified calls tie a method to the methods it calls.
+    var selfCallNodeType: String?
+    /// For a field declaration with no name field, the child node type holding its name, such as PowerShell's
+    /// `variable` (`[int]$Count`).
+    var fieldNameNodeType: String?
 }
 
 extension TreeSitterQualitySpec {

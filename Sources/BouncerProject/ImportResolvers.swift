@@ -26,7 +26,7 @@ public struct ImportResolvers: Sendable {
     ///
     /// - Parameters:
     ///   - paths: Every indexed file's repo-relative path.
-    ///   - repoRoot: The repository root, for `tsconfig.json`, `go.mod`, `Cargo.toml`, and `composer.json`.
+    ///   - repoRoot: The repository root, for project manifests and Groovy `package` statements.
     public init(paths: Set<String>, repoRoot: URL) {
         var resolvers = Self.multiExtension(paths: paths, repoRoot: repoRoot)
         resolvers["swift"] = SwiftImportResolver(paths: paths)
@@ -38,19 +38,35 @@ public struct ImportResolvers: Sendable {
         byExtension = resolvers
     }
 
-    /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, and PHP.
+    /// Builds the resolvers that handle several extensions each: TS/JS, Objective-C, PHP, Groovy, shell, PowerShell,
+    /// SQL, and C and C++, which take over `.h` headers and hand an Objective-C header's own imports back to the
+    /// Objective-C resolver.
     ///
     /// - Parameters:
     ///   - paths: Every indexed file's repo-relative path.
-    ///   - repoRoot: The repository root, for `tsconfig.json` and `composer.json`.
+    ///   - repoRoot: The repository root, for `tsconfig.json`, `composer.json`, and Groovy `package` statements.
     /// - Returns: Each extension's resolver.
     private static func multiExtension(paths: Set<String>, repoRoot: URL) -> [String: ImportResolver] {
         let shared: [([String], ImportResolver)] = [
             (JavaScriptImportResolver.extensions, JavaScriptImportResolver(paths: paths, repoRoot: repoRoot)),
             (ObjCImportResolver.extensions, ObjCImportResolver(paths: paths)),
-            (PHPImportResolver.extensions, PHPImportResolver(paths: paths, repoRoot: repoRoot))
-        ]
+            (PHPImportResolver.extensions, PHPImportResolver(paths: paths, repoRoot: repoRoot)),
+            (GroovyImportResolver.extensions, GroovyImportResolver(paths: paths, repoRoot: repoRoot)),
+            (CImportResolver.extensions, CImportResolver(paths: paths))
+        ] + scriptResolvers(paths: paths)
         return Dictionary(shared.flatMap { extensions, resolver in extensions.map { ($0, resolver) } }) { $1 }
+    }
+
+    /// Builds the resolvers for scripts that load each other by path: shell's `source` and PowerShell's dot-sourcing
+    /// and `Import-Module`.
+    ///
+    /// - Parameter paths: Every indexed file's repo-relative path.
+    /// - Returns: Each resolver with the extensions it handles.
+    private static func scriptResolvers(paths: Set<String>) -> [([String], ImportResolver)] {
+        [
+            (ShellImportResolver.extensions, ShellImportResolver(paths: paths)),
+            (PowerShellImportResolver.extensions, PowerShellImportResolver.make(paths: paths))
+        ]
     }
 
     /// Looks up the resolver for a file.
@@ -70,6 +86,15 @@ enum ProjectPath {
     /// - Returns: Its directory.
     static func directory(of path: String) -> String {
         path.split(separator: "/").dropLast().joined(separator: "/")
+    }
+
+    /// A folder and every folder above it, ending with the root as `""`.
+    ///
+    /// - Parameter directory: A repo-relative folder.
+    /// - Returns: The folders, deepest first.
+    static func ancestors(of directory: String) -> [String] {
+        let parts = directory.split(separator: "/")
+        return (0...parts.count).reversed().map { parts.prefix($0).joined(separator: "/") }
     }
 
     /// Joins and normalizes path components, resolving `.` and `..`.

@@ -73,12 +73,106 @@ everything else.
 
 Every built-in rule can be enabled, disabled, re-severitied, and parameterized here, keyed by
 its rule ID. See <doc:RuleCatalog> for the full list of IDs and their parameters.
+A key Bouncer doesn't read in a rule entry or one of its `overrides`, such as `parameters` for
+`params` or a typo like `severty`, is ignored, so the rule would run with its defaults. Loading the
+file prints a warning to standard error naming the file, the rule, and the key, with the key it was
+probably meant to be, and goes on: the file still loads.
+
+An entry can also scope its rule by path, so one repo can hold its library code to a stricter
+standard than its tests, examples, or docs:
+
+```json
+"rules": {
+  "insecure-http-url": { "exclude": ["tests/**", "docs/**"] },
+  "magic-number": { "include": ["src/**"] },
+  "long-function": {
+    "severity": "warning",
+    "overrides": [
+      { "paths": ["tests/**"], "severity": "info", "params": { "maxLines": 80 } },
+      { "paths": ["tests/fixtures/**"], "enabled": false }
+    ]
+  }
+}
+```
+
+- `include`: globs a file must match one of for the rule to run in it. Unset, the rule runs in
+  every file.
+- `exclude`: globs whose files the rule never runs in. Unlike the top-level `exclude`, the files
+  are still analyzed by every other rule.
+- `overrides`: a list of `{ "paths": [...], "enabled", "severity", "params" }`, each setting any
+  of the three in the files its `paths` globs match. Every matching override applies in order,
+  and `params` merge key by key over the rule's own, so the last matching override to set a
+  field wins.
+
+Globs are relative to the repo root and use the same syntax as the top-level `exclude`: `*`
+matches within one directory, `**` across directories, and `?` one character. `include` and
+`exclude` decide where the rule runs at all and are final, so no override switches it back on
+outside them. Within them, an override can switch a rule that's off by default on, such as an
+opt-in rule enabled only in `lib/**`.
+
+Path settings work for every kind of rule. Per-file rules, including `customRules`, see the
+settings of the file they're reading. Rules that look across files (project rules such as
+`duplicate-code`, change rules such as `complexity-ratchet`, and `coverage-threshold`) run with
+the whole-repo settings, switched on if an override switches them on anywhere, and each of
+their findings is then kept, dropped, or re-graded by the file it's reported in. For
+`duplicate-code`, that's the file holding the copy that's reported. Their `params` overrides
+don't apply, since one finding can span several files.
+
+When config layers merge (a profile, `~/.bouncer`, then the repo's `.bouncer`), a higher
+layer's `include` or `exclude` replaces a lower layer's, and its `overrides` are appended after
+the lower layer's, so they win wherever both match. A repo can therefore re-grade a path a
+profile already overrides, or clear a profile's `exclude` with `"exclude": []`. Changing any
+of these settings changes the saved run's key, so the next `review` analyzes every file again.
 
 ### `customRules`
 
 Declares your own pattern-based checks without writing Swift. Each entry needs an `id`, a
 `type` (only `"pattern"` is supported currently), a `pattern` (a regular expression), and a
-`message`. `severity` defaults to `warning`.
+`message`. `severity` defaults to `warning`. With `"codeOnly": true`, the pattern reads each line's
+code alone, with strings' contents and comments blanked, so a name mentioned in a comment doesn't match.
+A custom rule's ID can also be keyed under `rules`, to re-grade it or scope it by path like any built-in rule.
+
+### `suppressionComments`
+
+Honours another tool's suppression comments as if they were Bouncer's own (see
+<doc:Configuration#Suppressing-findings-in-code>), so a codebase that already silences a check inline
+needn't say it twice. Each entry describes one tool:
+
+- `pattern`: a regular expression matching one directive. Its `rule` named group holds the tool's
+  check names (several, separated by commas or spaces, are fine); without one, a directive covers
+  every check in `rules`. Its `scope` named group says how far the directive reaches.
+- `scope`: the reach of a directive whose `scope` group is missing or empty: `line` (the default,
+  the comment's own line), `next-line` (the next line that isn't blank), a number `n` (the comment's
+  line and the `n` lines after it), `all` (to the next `enable` match naming the check, or the end
+  of the file), or `file`.
+- `enable`: a regular expression matching a directive that switches a check back on, ending an
+  `all` scope, with an optional `rule` group.
+- `rules`: the tool's check names, each mapped to the Bouncer rule ID, or list of IDs, it stands
+  for. A check it doesn't map is ignored.
+
+curl's `checksrc` takes `/* !checksrc! disable BANNEDFUNC 1 */` for the next line and
+`/* !checksrc! disable LONGLINE all */` … `/* !checksrc! enable LONGLINE */` for a stretch:
+
+```json
+"suppressionComments": [
+  {
+    "pattern": "!checksrc! disable (?<rule>[A-Z]+)(?: (?<scope>[0-9]+|all))?",
+    "enable": "!checksrc! enable (?<rule>[A-Z]+)",
+    "scope": "1",
+    "rules": {
+      "BANNEDFUNC": "banned-function", "LONGLINE": "long-lines", "TYPEDEFSTRUCT": "c-typedef-struct",
+      "ASSIGNWITHINCONDITION": "c-assignment-in-condition", "EQUALSNULL": "c-explicit-null-comparison"
+    }
+  }
+]
+```
+
+clang-tidy's `// NOLINT(check)` and flake8's `# noqa: E501` cover their own line, so they need only
+a `pattern` and `rules`: `"NOLINT\\((?<rule>[^)]*)\\)"` and `"# noqa: (?<rule>[A-Z0-9, ]+)"`. For
+`// NOLINTNEXTLINE(check)`, add an entry with `"scope": "next-line"`. Only checksrc counts warnings
+rather than lines for `disable X 1`; Bouncer reads the number as lines. A pattern that doesn't
+compile stops the run with an error. Comments these entries describe apply wherever Bouncer's own
+do, so a finding they silence never reaches the baseline.
 
 ### `hooks`
 
@@ -99,7 +193,8 @@ legal text rather than code. And it skips dependency lockfiles, which are genera
 `Gemfile.lock`, `poetry.lock`, `Pipfile.lock`, `uv.lock`, `Cargo.lock`, `go.sum`, `Package.resolved`,
 `packages.lock.json`, `pubspec.lock`, `mise.lock`, `flake.lock`, Terraform and OpenTofu's
 `.terraform.lock.hcl`, and the CDK's `cdk.context.json`. `exclude` is for anything else you want left
-alone, such as vendored code or other generated files.
+alone, such as vendored code or other generated files. To keep only some rules out of some paths, use a
+rule entry's own `exclude` or `include` instead (see `rules` above).
 
 ### `project`
 

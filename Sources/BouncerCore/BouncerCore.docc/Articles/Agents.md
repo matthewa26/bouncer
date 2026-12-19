@@ -162,6 +162,22 @@ rule's cost on its `Fix cost:` line.
 
 `bouncer configure` asks about it right after `agent.refresh`.
 
+## Commit messages
+
+Agents commit too, and a repo that enforces its commit conventions with a `commit-msg` hook (see
+<doc:GettingStarted#Checking-commit-messages>) rejects a message that breaks them. Check the
+message before committing rather than after the hook refuses it, and check a branch's messages
+before opening a pull request:
+
+```
+printf '%s\n' "$MESSAGE" | bouncer commit-msg - --format agent
+bouncer commit-msg --range main..HEAD --format agent
+```
+
+Each finding names its `commit-*` rule and the message line; `bouncer rules <id>` (or
+`explain_rule`) says what the rule wants, with an example message before and after. Fix the
+message rather than skipping the hook with `--no-verify`.
+
 ## Teaching an agent the loop
 
 An agent works best when it's told the loop up front. Two short files do that; both cost context in every
@@ -210,5 +226,6 @@ For agents that read `AGENTS.md`, add:
 - Shell: `bouncer review --summary`; `bouncer review --format agent --rule RULE --path GLOB --limit 20`;
   after editing, `bouncer check --files FILE... --format agent`; on a branch,
   `bouncer review --changed-since main --summary`; before committing, `bouncer check --format agent`.
+- Commit messages: if the repo checks them, run `bouncer commit-msg - --format agent` on the message first.
 - Never print a whole report: pass `--summary`, or `--format agent` with `--limit`.
 ```

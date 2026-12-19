@@ -168,6 +168,30 @@ bouncer check
 A non-zero exit blocks the commit. Run `bouncer configure --husky` to add this line for you
 (it expects `.husky/` to already exist; if it doesn't, run `npx husky init` first).
 
+## Checking commit messages
+
+`bouncer commit-msg` checks a commit message against the `commit-*` rules (see
+<doc:RuleCatalog#Commit-messages>), configured in `.bouncer` like any other rule. Only
+`commit-blank-line` runs until you turn others on, and a finding blocks the commit only at `error`
+severity (or whatever `--severity-threshold` says).
+
+```sh
+bouncer configure --commit-msg               # install a commit-msg hook that runs bouncer commit-msg "$1"
+bouncer commit-msg .git/COMMIT_EDITMSG       # what the hook runs: the message file git hands it
+git log -1 --format=%B | bouncer commit-msg - # a message on standard input
+bouncer commit-msg --range origin/main..HEAD  # every commit on a branch, such as a pull request's in CI
+```
+
+`configure --commit-msg` appends `bouncer commit-msg "$1"` to `.husky/commit-msg` when `.husky/`
+exists, as `--husky` does for `pre-commit`. Otherwise it writes a new `commit-msg` hook in git's
+hooks directory (`core.hooksPath` if set, else `.git/hooks`), but never touches a `commit-msg`
+hook that's already there; it prints the line to add instead. Running it twice changes nothing.
+
+The hook's findings point at the message file and its line numbers. `--range` findings name each
+commit by its 12-character hash instead, and `--format json` or `--format agent` work as they do
+for `check`. It exits 1 when a finding meets the threshold, and 2 when the message file or range can't be
+read.
+
 ## Configuring
 
 `bouncer configure` walks you through setup: start from the defaults or a profile, then choose

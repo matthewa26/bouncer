@@ -2,18 +2,23 @@ import Foundation
 import BouncerCore
 
 /// Flags a downloaded script piped straight into a shell or interpreter, in shell and PowerShell scripts,
-/// Dockerfiles, Makefiles, and YAML (CI workflows): `curl … | sh`, `wget -O- … | sudo bash`,
-/// `bash <(curl …)`, `sh -c "$(curl …)"`, `irm … | iex`, and `iex (New-Object Net.WebClient).DownloadString(…)`.
+/// Dockerfiles, Makefiles, YAML (CI workflows), Jenkinsfiles, and Groovy and Gradle scripts: `curl … | sh`,
+/// `wget -O- … | sudo bash`, `bash <(curl …)`, `sh -c "$(curl …)"`, `irm … | iex`, and
+/// `iex (New-Object Net.WebClient).DownloadString(…)`.
 ///
 /// Markdown and other documentation aren't checked, since install one-liners are what docs show. Comment
-/// lines are skipped, and so is a fetch with no concrete source (no `.`, `:`, or `$`), such as `curl <url> | sh`
-/// in help text. Downloading to a file and verifying a checksum before running it isn't flagged. Silence a
-/// deliberate use with `# bouncer:disable-line pipe-to-shell`.
+/// lines (`#`, and `//` for Groovy) are skipped, and so is a fetch with no concrete source (no `.`, `:`, or `$`),
+/// such as `curl <url> | sh` in help text. Downloading to a file and verifying a checksum before running it isn't
+/// flagged. Silence a deliberate use with `# bouncer:disable-line pipe-to-shell`.
 public struct PipeToShellRule: Rule {
     public let id = "pipe-to-shell"
 
-    private static let extensions: Set = ["sh", "bash", "zsh", "ps1", "psm1", "yml", "yaml", "mk", "dockerfile"]
-    private static let names: Set = ["dockerfile", "containerfile", "makefile", "gnumakefile", "justfile"]
+    private static let extensions: Set = [
+        "sh", "bash", "zsh", "ps1", "psm1", "yml", "yaml", "mk", "dockerfile", "groovy", "gradle", "gsh"
+    ]
+    private static let names: Set = [
+        "dockerfile", "containerfile", "makefile", "gnumakefile", "justfile", "jenkinsfile"
+    ]
     private static let interpreter = #"(sudo\s+(-\S+\s+)*)?(env\s+)?"#
         + #"(sh|bash|zsh|dash|ksh|python[0-9.]*|perl|ruby|node)\b"#
     private static let piped = TextMatching.regex(#"\b(curl|wget)\b([^|]*)\|\s*"# + interpreter)
@@ -45,8 +50,8 @@ public struct PipeToShellRule: Rule {
     private static let message = "A downloaded script is piped straight into a shell or interpreter; download it "
         + "to a file, verify its checksum or signature, then run it."
 
-    /// Reports whether a file is a script, Dockerfile, Makefile, or YAML file, by name, extension, or a
-    /// shell shebang.
+    /// Reports whether a file is a script, Dockerfile, Makefile, YAML, Jenkinsfile, or Groovy or Gradle file, by
+    /// name, extension, or a shell shebang.
     ///
     /// - Parameter file: The file.
     /// - Returns: Whether the rule checks it.
@@ -58,12 +63,13 @@ public struct PipeToShellRule: Rule {
         return ["sh", "bash", "zsh"].contains { first.hasSuffix("/" + $0) || first.hasSuffix(" " + $0) }
     }
 
-    /// Reports whether a non-comment line pipes a download from a concrete source into a shell.
+    /// Reports whether a line that isn't a `#` or `//` comment pipes a download from a concrete source into a shell.
     ///
     /// - Parameter line: The line.
     /// - Returns: Whether it matches one of the download-and-run shapes.
     static func pipesDownload(_ line: Substring) -> Bool {
-        guard !line.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix("#") else { return false }
+        let code = line.drop(while: { $0 == " " || $0 == "\t" })
+        guard !code.hasPrefix("#"), !code.hasPrefix("//") else { return false }
         let matches = [piped, substituted, powerShell].flatMap { TextMatching.captures($0, line) }
         return matches.contains { $0.first.map(isConcreteSource) ?? false }
     }

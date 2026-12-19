@@ -12,16 +12,17 @@ import BouncerRules
 public struct TreeSitterAnalyzer: LanguageAnalyzer {
     public let supportedLanguage: BouncerCore.Language
     private let spec: TreeSitterLanguageSpec
-    /// Analyzes a file whose parse fails too widely to trust, for a grammar whose `CDeclarationSpec` sets
-    /// `maxErrorShare`.
+    /// Analyzes a file whose tree nests deeper than `TreeDepth.maxAnalyzedDepth`, or whose parse fails too widely to
+    /// trust for a grammar that sets `maxErrorShare`.
     private let fallback: LanguageAnalyzer?
 
     /// Creates a tree-sitter analyzer for one language.
     ///
     /// - Parameters:
     ///   - spec: The language's tree-sitter node types and conventions.
-    ///   - fallback: Analyzes a file that fails to parse past the grammar's `maxErrorShare`, such as
-    ///     Objective-C++ in the Objective-C grammar; `nil` always uses the tree.
+    ///   - fallback: Analyzes a file whose tree nests too deeply to analyze in reasonable time, or that fails to
+    ///     parse past the grammar's `maxErrorShare`, such as Objective-C++ in the Objective-C grammar; `nil` always
+    ///     uses the tree.
     public init(spec: TreeSitterLanguageSpec, fallback: LanguageAnalyzer? = nil) {
         self.supportedLanguage = spec.coreLanguage
         self.spec = spec
@@ -74,6 +75,7 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     private func findings(root: Node, file: SourceFile, context: AnalysisContext) -> [Finding] {
         let unused = spec.deadCode?.unusedDeclarations(in: DeadCodeTree(root: root, file: file)) ?? []
         let path = file.relativePath(under: context.repoRoot)
+        let spec = self.spec.forFile(named: file.path.lastPathComponent)
         let summary = TreeSitterSummaryBuilder(spec: spec, source: file.contents, path: path)
             .build(root: root, unused: unused)
         let smells = spec.smells?.findings(in: SmellTree(root: root, file: file, context: context)) ?? []
@@ -89,7 +91,8 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     public func measureFunctions(file: SourceFile) throws -> [FunctionMeasure]? {
         let root = try parse(file)
         if let fallback = fallback(for: root) { return try fallback.measureFunctions(file: file) }
-        let builder = TreeSitterSummaryBuilder(spec: spec, source: file.contents, path: file.path.path)
+        let fileSpec = spec.forFile(named: file.path.lastPathComponent)
+        let builder = TreeSitterSummaryBuilder(spec: fileSpec, source: file.contents, path: file.path.path)
         let summary = builder.build(root: root)
         let profile = LanguageProfiles.profile(for: spec.coreLanguage)
         return DeclarationFindings.measures(summary, file: file, profile: profile)
@@ -100,22 +103,28 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     /// - Parameters:
     ///   - root: The file's parse tree.
     ///   - file: The file, for node text.
-    /// - Returns: Its facts, or `nil` without an extractor.
+    /// - Returns: Its facts, or `nil` without an extractor or for a tree too deep to read in reasonable time.
     private func facts(root: Node, file: SourceFile) -> ModuleFacts? {
-        spec.moduleFacts?.facts(root: root) { node in
+        guard !TreeDepth.exceeds(TreeDepth.maxAnalyzedDepth, root: root) else { return nil }
+        return spec.moduleFacts?.facts(root: root) { node in
             Range(node.range, in: file.contents).map { String(file.contents[$0]) }
         }
     }
 
-    /// Picks the fallback analyzer for a tree that failed to parse past the spec's limit.
+    /// Picks the fallback analyzer for a tree that nests too deeply or failed to parse past the spec's limit.
     ///
-    /// Imports still come from the tree, since `#import` lines parse even where the code around them doesn't.
+    /// Imports still come from a tree that failed to parse, since `#import` lines parse even where the code around
+    /// them doesn't.
     ///
     /// - Parameter root: The file's parse tree.
     /// - Returns: The fallback, or `nil` to analyze the tree.
     private func fallback(for root: Node) -> LanguageAnalyzer? {
-        guard let fallback, let limit = spec.cDeclarations?.maxErrorShare else { return nil }
-        return ParseQuality.errorShare(of: root, declarations: spec.cDeclarations) > limit ? fallback : nil
+        guard let fallback else { return nil }
+        if TreeDepth.exceeds(TreeDepth.maxAnalyzedDepth, root: root) { return fallback }
+        guard let limit = spec.cDeclarations?.maxErrorShare ?? spec.maxErrorShare else { return nil }
+        let share = spec.parseAdapters?.parseCheck.errorShare(of: root)
+            ?? ParseQuality.errorShare(of: root, declarations: spec.cDeclarations, units: spec.parseUnits)
+        return share > limit ? fallback : nil
     }
 
     /// Parses a file with its language's grammar.
@@ -126,7 +135,8 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     private func parse(_ file: SourceFile) throws -> Node {
         let parser = Parser()
         try parser.setLanguage(spec.grammar(forExtension: file.path.pathExtension))
-        guard let tree = parser.parse(file.contents), let root = tree.rootNode else {
+        let source = spec.parseAdapters?.sourceMask.masked(file.contents) ?? file.contents
+        guard let tree = parser.parse(source), let root = tree.rootNode else {
             throw TreeSitterAnalyzerError.parseFailed
         }
         return root
@@ -141,6 +151,7 @@ public struct TreeSitterAnalyzer: LanguageAnalyzer {
     private func genericFindings(file: SourceFile, context: AnalysisContext) -> [Finding] {
         let profile = LanguageProfiles.profile(for: spec.coreLanguage)
         return TextRules.make(profile: profile).flatMap { $0.evaluate(file: file, context: context) }
+            .filter { !(spec.parseAdapters?.treeRuleIDs.contains($0.ruleID) ?? false) }
     }
 
     /// Runs every shared AST-based rule against a collected declaration summary.

@@ -23,8 +23,6 @@ enum ProgressText {
     static let barCells = 20
     /// The narrowest room worth showing a truncated path in.
     static let minimumPathRoom = 8
-    /// The columns the live line's separators take: two spaces on each side of the path.
-    static let separatorColumns = 4
     /// How many digits sit between thousands separators.
     private static let digitsPerGroup = 3
     /// Turns a fraction into a percentage.
@@ -84,20 +82,19 @@ enum ProgressText {
         return "still \(phase)\(counts ?? ""), \(seconds(elapsed)) elapsed\(file)"
     }
 
-    /// The live status line: a bar, the file count and percentage, the step, the current file, and the time.
+    /// The live status: a line with the bar, the file count and percentage, the step, and the time, then the current
+    /// file on a line of its own, so the time stays in one place however fast the files go by.
     ///
     /// - Parameters:
     ///   - state: Where the run is.
     ///   - elapsed: Time since the run started.
-    ///   - width: The terminal's width in columns; the line is kept one column shorter.
-    /// - Returns: The line, without any cursor control.
-    static func liveLine(_ state: ProgressState, elapsed: Duration, width: Int) -> String {
-        let head = liveHead(state)
-        let tail = clock(elapsed)
-        let room = width - 1 - head.count - tail.count - separatorColumns
+    ///   - width: The terminal's width in columns; each line is kept one column shorter.
+    /// - Returns: The status line, then the file's line when a file is under way, without any cursor control.
+    static func liveLines(_ state: ProgressState, elapsed: Duration, width: Int) -> [String] {
+        let room = max(width - 1, 0)
+        let status = String((liveHead(state) + "  " + clock(elapsed)).prefix(room))
         let file = state.currentFile.map { truncated($0, to: room) } ?? ""
-        let line = [head, file, tail].filter { !$0.isEmpty }.joined(separator: "  ")
-        return String(line.prefix(max(width - 1, 0)))
+        return file.isEmpty ? [status] : [status, file]
     }
 
     /// The start of the live line: the bar and counts when the step's total is known, then the step.

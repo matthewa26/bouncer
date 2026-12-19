@@ -68,11 +68,11 @@ final class LanguageProfilesExtraRulesTests: XCTestCase {
         XCTAssertTrue(ids.contains("c-unsafe-string-function"))
     }
 
-    func testFlagsJavaGenericCatchAndPrintStackTrace() {
+    func testFlagsJavaGenericCatchButLeavesPrintStackTraceToTheParseTree() {
         let contents = "catch (Exception e) {\n    e.printStackTrace();\n}\n"
         let ids = findings(contents, path: "/repo/a.java", language: .java).map(\.ruleID)
         XCTAssertTrue(ids.contains("java-generic-exception-catch"))
-        XCTAssertTrue(ids.contains("java-print-stack-trace"))
+        XCTAssertFalse(ids.contains("java-print-stack-trace"))
     }
 
     func testFlagsGoDiscardedReturnValueAndPanic() {
